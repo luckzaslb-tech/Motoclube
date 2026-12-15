@@ -1,0 +1,86 @@
+import type { ReactNode } from 'react';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Loading, TabBar } from './components/ui';
+import { useSession } from './lib/session';
+import { Aguardando } from './screens/Aguardando';
+import { Clube } from './screens/Clube';
+import { Convite } from './screens/Convite';
+import { CriarRole } from './screens/CriarRole';
+import { DetalheRole } from './screens/DetalheRole';
+import { Entrada } from './screens/Entrada';
+import { Familia } from './screens/Familia';
+import { Feed } from './screens/Feed';
+import { Login } from './screens/Login';
+import { Membros } from './screens/Membros';
+import { Painel } from './screens/Painel';
+import { Perfil } from './screens/Perfil';
+import { PerfilEditar } from './screens/PerfilEditar';
+import { Roles } from './screens/Roles';
+
+/** Início: decide para onde cada pessoa vai. */
+function Home() {
+  const s = useSession();
+  if (!s.ready) return <Loading />;
+  if (!s.session) return <Navigate to="/boas-vindas" replace />;
+  if (s.club) return <Navigate to="/clube" replace />;
+  if (s.pending) return <Aguardando />;
+  return <Entrada />;
+}
+
+/** Telas de dentro do clube: precisa de conta e de clube ativo. */
+function ClubGuard({ children }: { children?: ReactNode }) {
+  const s = useSession();
+  const loc = useLocation();
+  if (!s.ready) return <Loading />;
+  if (!s.session) return <Navigate to={`/entrar?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (!s.club) return <Navigate to="/" replace />;
+  return <>{children ?? <Outlet />}</>;
+}
+
+function Tabs() {
+  return (
+    <>
+      <Outlet />
+      <TabBar />
+    </>
+  );
+}
+
+function AccountGuard({ children }: { children: ReactNode }) {
+  const s = useSession();
+  const loc = useLocation();
+  if (!s.ready) return <Loading />;
+  if (!s.session) return <Navigate to={`/entrar?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <div className="app">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/boas-vindas" element={<Entrada />} />
+          <Route path="/entrar" element={<Login />} />
+          <Route path="/convite" element={<Convite />} />
+          <Route path="/convite/:code" element={<Convite />} />
+          <Route path="/familia/:token" element={<Familia />} />
+          <Route element={<ClubGuard />}>
+            <Route element={<Tabs />}>
+              <Route path="/clube" element={<Clube />} />
+              <Route path="/roles" element={<Roles />} />
+              <Route path="/feed" element={<Feed />} />
+              <Route path="/perfil" element={<Perfil />} />
+            </Route>
+            <Route path="/clube/membros" element={<Membros />} />
+            <Route path="/roles/novo" element={<CriarRole />} />
+            <Route path="/roles/:id" element={<DetalheRole />} />
+            <Route path="/painel" element={<Painel />} />
+          </Route>
+          <Route path="/perfil/editar" element={<AccountGuard><PerfilEditar /></AccountGuard>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </BrowserRouter>
+  );
+}

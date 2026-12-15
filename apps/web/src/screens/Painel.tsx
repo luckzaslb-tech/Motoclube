@@ -1,0 +1,197 @@
+import { fmt, isFinished, type ClubRules } from '@role/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { Icon } from '../components/Icon';
+import { InviteSheet } from '../components/InviteSheet';
+import { Avatar, BackLink, Chevron, ErrorNote, NavBar, ToggleRow } from '../components/ui';
+import { api } from '../lib/api';
+import { useMembers, usePosts, useRides } from '../lib/queries';
+import { useClub } from '../lib/session';
+
+export function Painel() {
+  const { club, clubId, isDirector } = useClub();
+  const qc = useQueryClient();
+  const members = useMembers(clubId);
+  const pending = useMembers(clubId, 'pendente');
+  const rides = useRides(clubId);
+  const posts = usePosts(clubId);
+  const [q, setQ] = useState('');
+  const [inviting, setInviting] = useState(false);
+  const [approved, setApproved] = useState<string[]>([]);
+  const [error, setError] = useState<unknown>(null);
+
+  if (!isDirector) return <Navigate to="/clube" replace />;
+
+  const c = club.club;
+  const now = new Date();
+  const monthAgo = now.getTime() - 30 * 86_400_000;
+  const activeIds = new Set<string>();
+  for (const r of rides.data ?? []) {
+    if (new Date(r.startsAt).getTime() < monthAgo) continue;
+    for (const x of r.rsvps) if (x.status === 'vou') activeIds.add(x.userId);
+  }
+  for (const p of posts.data ?? []) if (new Date(p.createdAt).getTime() >= monthAgo) activeIds.add(p.authorId);
+  const ridesYear = (rides.data ?? []).filter((r) => new Date(r.startsAt).getFullYear() === now.getFullYear() && isFinished(r, now)).length;
+
+  const all = members.data ?? [];
+  const list = all.filter((m) => !q.trim() || m.profile.name.toLowerCase().includes(q.trim().toLowerCase()));
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['members', clubId] });
+    qc.invalidateQueries({ queryKey: ['memberships'] });
+  };
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      refresh();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const setRule = (k: keyof ClubRules, v: boolean) => run(() => api.updateRules(clubId, { ...c.rules, [k]: v }));
+
+  return (
+    <div className="page no-tabs">
+      <NavBar title="Painel do clube" left={<BackLink to="/clube" label="Clube" />} />
+      <h1 className="large-title">Painel do clube</h1>
+      <p className="large-sub" style={{ marginBottom: 16 }}>Só diretores veem esta área</p>
+
+      <div className="enter pad stack">
+        <div className="card r18 p16" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <span className="club-badge" style={{ width: 56, height: 56, borderRadius: 16, fontSize: 20 }}>{c.initials}</span>
+          <span className="grow stack" style={{ gap: 2 }}>
+            <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>{c.name}</span>
+            <span className="muted" style={{ fontSize: 14 }}>
+              Plano Clube{c.planRenewsAt ? ` · renova em ${fmt.dayLabel(c.planRenewsAt).split(', ')[1]}` : ''}
+            </span>
+          </span>
+          <span className="chip go">Ativo</span>
+        </div>
+
+        <div className="stats" style={{ marginTop: 12 }}>
+          <Stat v={String(all.length)} k="membros" />
+          <Stat v={String([...activeIds].filter((id) => all.some((m) => m.userId === id)).length)} k="ativos no mês" />
+          <Stat v={String(ridesYear)} k="rolês no ano" />
+        </div>
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Convites</h2>
+        <div className="card r16">
+          <button className="row" onClick={() => setInviting(true)}>
+            <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+              <Icon name="qr" size={18} strokeWidth={2} />
+            </span>
+            <span className="grow row-title">Link e QR code do clube</span>
+            <Chevron />
+          </button>
+          {(pending.data ?? []).map((m) => (
+            <div key={m.userId} className="list-item fade" style={{ boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
+              <Avatar name={m.profile.name} url={m.profile.avatarUrl} size={36} style={{ alignSelf: 'center' }} />
+              <span className="body" style={{ padding: '10px 12px 10px 0' }}>
+                <span className="grow stack" style={{ gap: 1 }}>
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>{m.profile.name}</span>
+                  <span className="muted" style={{ fontSize: 13 }}>{m.note ?? 'Pediu para entrar'}</span>
+                </span>
+                <button
+                  className="close-btn"
+                  aria-label={`Recusar ${m.profile.name}`}
+                  style={{ width: 34, height: 34 }}
+                  onClick={() => run(() => api.declineMember(clubId, m.userId))}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+                <button
+                  className="btn pill"
+                  style={{ fontSize: 14 }}
+                  onClick={() =>
+                    run(async () => {
+                      await api.approveMember(clubId, m.userId);
+                      setApproved((a) => [...a, m.userId]);
+                    })
+                  }
+                >
+                  Aprovar
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+        {approved.length > 0 && (
+          <p className="footnote fade" style={{ margin: '8px 16px 0' }}>
+            {approved.length === 1 ? '1 pessoa aprovada agora. Ela já aparece na lista de membros.' : `${approved.length} pessoas aprovadas agora. Elas já aparecem na lista de membros.`}
+          </p>
+        )}
+        <ErrorNote error={error} />
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Membros</h2>
+        <label className="search" style={{ marginBottom: 10 }}>
+          <Icon name="search" size={16} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar membro" aria-label="Buscar membro" />
+        </label>
+        <div className="card r16">
+          {list.map((m) => {
+            const isNew = approved.includes(m.userId);
+            return (
+              <div key={m.userId} className="list-item">
+                <Avatar name={m.profile.name} url={m.profile.avatarUrl} size={36} style={{ alignSelf: 'center' }} />
+                <span className="body" style={{ padding: '10px 16px 10px 0' }}>
+                  <span className="grow stack" style={{ gap: 1 }}>
+                    <span style={{ fontSize: 16 }}>{m.profile.name}</span>
+                    <span className="muted" style={{ fontSize: 13 }}>{m.moto?.model ?? 'Sem moto cadastrada'}</span>
+                  </span>
+                  <span style={{ fontSize: 14, color: isNew ? 'var(--go)' : 'var(--label2)', fontWeight: isNew ? 600 : 400 }}>
+                    {isNew ? 'Novo' : fmt.roleLabel(m.role)}
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+          {list.length === 0 && <p className="muted" style={{ padding: 16, fontSize: 15 }}>Ninguém com esse nome no clube.</p>}
+        </div>
+        <p className="footnote" style={{ margin: '8px 16px 0' }}>Mostrando {list.length} de {all.length} membros</p>
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Regras do clube</h2>
+        <div className="card r16">
+          <ToggleRow id="sw-approve" label="Aprovar quem entra" text="Novos membros esperam um diretor" checked={c.rules.approveJoins} onChange={(v) => setRule('approveJoins', v)} />
+          <div className="row-sep">
+            <ToggleRow id="sw-private" label="Rolês só para membros" text="Quem não é do clube não vê a rota" checked={c.rules.ridesMembersOnly} onChange={(v) => setRule('ridesMembersOnly', v)} disabled />
+          </div>
+          <div className="row-sep">
+            <ToggleRow id="sw-family" label="Link para a família" text="Membros podem mandar a página do rolê" checked={c.rules.familyLinks} onChange={(v) => setRule('familyLinks', v)} />
+          </div>
+        </div>
+        <p className="footnote" style={{ margin: '8px 16px 0' }}>Na v1 os rolês são sempre só para membros.</p>
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Plano e cobrança</h2>
+        <div className="card r16">
+          <Line k="Plano" v={c.planName} />
+          <Line k="Membros pagam" v="Nada" />
+          <Line k="Forma de pagamento" v="Pix mensal" />
+          <Line k="Próxima cobrança" v={c.planRenewsAt ? fmt.dayLabel(c.planRenewsAt).split(', ')[1] ?? '—' : '—'} />
+        </div>
+        <p className="footnote" style={{ margin: '8px 16px 0' }}>O clube paga o plano e cada membro usa de graça. O valor do plano ainda vai ser definido.</p>
+      </div>
+
+      {inviting && <InviteSheet club={c} onClose={() => setInviting(false)} />}
+    </div>
+  );
+}
+
+function Stat({ v, k }: { v: string; k: string }) {
+  return (
+    <div className="stat" style={{ borderRadius: 14 }}>
+      <span className="v" style={{ fontSize: 24 }}>{v}</span>
+      <span className="k">{k}</span>
+    </div>
+  );
+}
+
+function Line({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="row" style={{ height: 52 }}>
+      <span className="grow row-title">{k}</span>
+      <span className="value">{v}</span>
+    </div>
+  );
+}

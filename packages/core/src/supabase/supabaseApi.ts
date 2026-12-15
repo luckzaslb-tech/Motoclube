@@ -1,0 +1,381 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { JoinResult, RideWithRsvps, RoleApi, Session } from '../api';
+import { buildFamilyView } from '../family';
+import { rideWindow } from '../rides';
+import { inviteCode, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import type {
+  Checkin,
+  Club,
+  ClubRules,
+  FamilyView,
+  InvitePreview,
+  KmCredit,
+  Member,
+  Membership,
+  Moto,
+  Post,
+  Profile,
+  Ride,
+  RsvpRow,
+  RsvpStatus,
+  Stop
+} from '../types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Row = Record<string, any>;
+
+const toProfile = (r: Row): Profile => ({ id: r.id, name: r.name, city: r.city, avatarUrl: r.avatar_url });
+const toMoto = (r: Row): Moto => ({
+  id: r.id,
+  userId: r.user_id,
+  model: r.model,
+  year: r.year,
+  odometerKm: r.odometer_km,
+  photoUrl: r.photo_url,
+  primary: r.is_primary
+});
+const toClub = (r: Row): Club => ({
+  id: r.id,
+  name: r.name,
+  initials: r.initials,
+  city: r.city,
+  foundedYear: r.founded_year,
+  description: r.description,
+  coverUrl: r.cover_url,
+  inviteCode: r.invite_code,
+  rules: { approveJoins: r.approve_joins, ridesMembersOnly: r.rides_members_only, familyLinks: r.family_links },
+  planName: r.plan_name,
+  planRenewsAt: r.plan_renews_at
+});
+const toMembership = (r: Row): Membership => ({
+  clubId: r.club_id,
+  userId: r.user_id,
+  role: r.role,
+  status: r.status,
+  joinedAt: r.joined_at,
+  note: r.note
+});
+const toStop = (r: Row): Stop => ({
+  id: r.id,
+  kind: r.kind,
+  position: r.position,
+  name: r.name,
+  km: r.km,
+  time: r.time,
+  stayMin: r.stay_min,
+  photoUrl: r.photo_url
+});
+const toRsvp = (r: Row): RsvpRow => ({
+  rideId: r.ride_id,
+  userId: r.user_id,
+  status: r.status,
+  attended: r.attended,
+  updatedAt: r.updated_at
+});
+const toCheckin = (r: Row): Checkin => ({ id: r.id, rideId: r.ride_id, stopId: r.stop_id, userId: r.user_id, at: r.at });
+const toRide = (r: Row): RideWithRsvps => ({
+  id: r.id,
+  clubId: r.club_id,
+  title: r.title,
+  startsAt: r.starts_at,
+  endsAt: r.ends_at,
+  coverUrl: r.cover_url,
+  createdBy: r.created_by,
+  note: r.note,
+  roadType: r.road_type,
+  checkinsEnabled: r.checkins_enabled,
+  familyLinkEnabled: r.family_link_enabled,
+  closedAt: r.closed_at,
+  stops: ((r.ride_stops ?? []) as Row[]).map(toStop).sort((a, b) => a.position - b.position),
+  rsvps: ((r.rsvps ?? []) as Row[]).map(toRsvp),
+  checkins: ((r.checkins ?? []) as Row[]).map(toCheckin)
+});
+
+const RIDE_SELECT = '*, ride_stops(*), rsvps(*), checkins(*)';
+
+// Sem tipos gerados do banco ainda (`supabase gen types`), as linhas chegam como any.
+const must = (res: { data?: any; error: { message: string } | null }): any => {
+  if (res.error) throw new Error(res.error.message);
+  return res.data ?? null;
+};
+
+export class SupabaseApi implements RoleApi {
+  readonly mode = 'supabase' as const;
+  readonly client: SupabaseClient;
+
+  constructor(url: string, anonKey: string, client?: SupabaseClient) {
+    this.client = client ?? createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  }
+
+  private async uid(): Promise<string> {
+    const s = await this.getSession();
+    if (!s) throw new Error('Entre na sua conta primeiro.');
+    return s.userId;
+  }
+
+  async getSession(): Promise<Session | null> {
+    const { data } = await this.client.auth.getSession();
+    const u = data.session?.user;
+    return u ? { userId: u.id, email: u.email ?? null } : null;
+  }
+  onSessionChange(cb: (s: Session | null) => void) {
+    const { data } = this.client.auth.onAuthStateChange((_e, session) =>
+      cb(session?.user ? { userId: session.user.id, email: session.user.email ?? null } : null)
+    );
+    return () => data.subscription.unsubscribe();
+  }
+  async signInWithEmail(email: string, redirectTo: string) {
+    must(await this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } }));
+  }
+  async signInWithGoogle(redirectTo: string) {
+    must(await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } }));
+  }
+  async signOut() {
+    must(await this.client.auth.signOut());
+  }
+
+  async getProfile(userId: string) {
+    const r = must(await this.client.from('profiles').select('*').eq('id', userId).maybeSingle());
+    return r ? toProfile(r) : null;
+  }
+  async updateProfile(input: ProfileInput) {
+    const v = profileInput.parse(input);
+    const id = await this.uid();
+    const r = must(
+      await this.client.from('profiles').update({ name: v.name, city: v.city, avatar_url: v.avatarUrl }).eq('id', id).select().single()
+    );
+    return toProfile(r);
+  }
+  async listMotos(userId: string) {
+    return must(await this.client.from('motos').select('*').eq('user_id', userId).order('created_at')).map(toMoto);
+  }
+  async saveMoto(input: MotoInput) {
+    const v = motoInput.parse(input);
+    const userId = await this.uid();
+    const row = { user_id: userId, model: v.model, year: v.year, odometer_km: v.odometerKm, photo_url: v.photoUrl };
+    if (v.id) return toMoto(must(await this.client.from('motos').update(row).eq('id', v.id).select().single()));
+    const count = must(await this.client.from('motos').select('id').eq('user_id', userId)).length;
+    return toMoto(must(await this.client.from('motos').insert({ ...row, is_primary: count === 0 }).select().single()));
+  }
+
+  async myMemberships() {
+    const userId = (await this.getSession())?.userId;
+    if (!userId) return [];
+    const rows = must(await this.client.from('memberships').select('*, clubs(*)').eq('user_id', userId));
+    return rows.filter((r: Row) => r.clubs).map((r: Row) => ({ ...toMembership(r), club: toClub(r.clubs) }));
+  }
+  async getClub(clubId: string) {
+    const r = must(await this.client.from('clubs').select('*').eq('id', clubId).maybeSingle());
+    return r ? toClub(r) : null;
+  }
+  async invitePreview(code: string): Promise<InvitePreview | null> {
+    return must(await this.client.rpc('invite_preview', { p_code: code })) as InvitePreview | null;
+  }
+  async joinClub(code: string, note: string | null = null): Promise<JoinResult> {
+    return must(await this.client.rpc('join_club', { p_code: code, p_note: note })) as JoinResult;
+  }
+  async createClub(input: { name: string; city: string | null; code: string }) {
+    return must(await this.client.rpc('create_club', { p_name: input.name.trim(), p_city: input.city, p_code: inviteCode.parse(input.code) })) as string;
+  }
+  async listMembers(clubId: string, status: Membership['status'] = 'ativo'): Promise<Member[]> {
+    const rows = must(await this.client.from('memberships').select('*, profiles(*)').eq('club_id', clubId).eq('status', status));
+    const ids = rows.map((r: Row) => r.user_id);
+    const motos: Moto[] = ids.length
+      ? must(await this.client.from('motos').select('*').in('user_id', ids).eq('is_primary', true)).map(toMoto)
+      : [];
+    const order = { presidente: 0, diretor: 1, membro: 2 } as const;
+    return rows
+      .map((r: Row) => ({
+        ...toMembership(r),
+        profile: r.profiles ? toProfile(r.profiles) : { id: r.user_id, name: '?', city: null, avatarUrl: null },
+        moto: motos.find((m) => m.userId === r.user_id) ?? null
+      }))
+      .sort((a: Member, b: Member) => order[a.role] - order[b.role] || a.joinedAt.localeCompare(b.joinedAt));
+  }
+  async approveMember(clubId: string, userId: string) {
+    must(
+      await this.client
+        .from('memberships')
+        .update({ status: 'ativo', joined_at: new Date().toISOString() })
+        .eq('club_id', clubId)
+        .eq('user_id', userId)
+    );
+  }
+  async declineMember(clubId: string, userId: string) {
+    must(await this.client.from('memberships').delete().eq('club_id', clubId).eq('user_id', userId).eq('status', 'pendente'));
+  }
+  async updateRules(clubId: string, rules: ClubRules) {
+    const r = must(
+      await this.client
+        .from('clubs')
+        .update({ approve_joins: rules.approveJoins, rides_members_only: rules.ridesMembersOnly, family_links: rules.familyLinks })
+        .eq('id', clubId)
+        .select()
+        .single()
+    );
+    return toClub(r);
+  }
+
+  async listRides(clubId: string) {
+    return must(await this.client.from('rides').select(RIDE_SELECT).eq('club_id', clubId).order('starts_at')).map(toRide);
+  }
+  async getRide(rideId: string) {
+    const r = must(await this.client.from('rides').select(RIDE_SELECT).eq('id', rideId).maybeSingle());
+    return r ? toRide(r) : null;
+  }
+  async createRide(input: RideInput): Promise<Ride> {
+    const v = rideInput.parse(input);
+    const { startsAt, endsAt } = rideWindow(v);
+    const id = must(
+      await this.client.rpc('create_ride', {
+        p: { ...v, startsAt, endsAt }
+      })
+    ) as string;
+    const ride = await this.getRide(id);
+    if (!ride) throw new Error('Rolê criado, mas não consegui abrir.');
+    return ride;
+  }
+  async setRsvp(rideId: string, status: RsvpStatus) {
+    const userId = await this.uid();
+    must(await this.client.from('rsvps').upsert({ ride_id: rideId, user_id: userId, status }, { onConflict: 'ride_id,user_id' }));
+  }
+  async setAttendance(rideId: string, userId: string, attended: boolean | null) {
+    const existing = must(await this.client.from('rsvps').select('user_id').eq('ride_id', rideId).eq('user_id', userId));
+    if (existing.length) must(await this.client.from('rsvps').update({ attended }).eq('ride_id', rideId).eq('user_id', userId));
+    else if (attended) must(await this.client.from('rsvps').insert({ ride_id: rideId, user_id: userId, status: 'nao', attended }));
+  }
+  async closeRide(rideId: string) {
+    must(await this.client.from('rides').update({ closed_at: new Date().toISOString() }).eq('id', rideId));
+  }
+  async checkin(rideId: string, stopId: string) {
+    return toCheckin(must(await this.client.rpc('checkin', { p_ride: rideId, p_stop: stopId })) as Row);
+  }
+  async kmCredits(clubId: string): Promise<KmCredit[]> {
+    const rows = must(await this.client.from('km_credits').select('*').eq('club_id', clubId));
+    return rows.map((r: Row) => ({ userId: r.user_id, rideId: r.ride_id, km: r.km, date: r.date }));
+  }
+
+  async listPosts(clubId: string): Promise<Post[]> {
+    const rows = must(
+      await this.client
+        .from('posts')
+        .select('*, post_likes(user_id), comments(*)')
+        .eq('club_id', clubId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+    );
+    return rows.map((r: Row) => ({
+      id: r.id,
+      clubId: r.club_id,
+      authorId: r.author_id,
+      kind: r.kind,
+      rideId: r.ride_id,
+      stopId: r.stop_id,
+      title: r.title,
+      text: r.text,
+      place: r.place,
+      photos: r.photos ?? [],
+      createdAt: r.created_at,
+      likedBy: ((r.post_likes ?? []) as Row[]).map((l) => l.user_id),
+      comments: ((r.comments ?? []) as Row[])
+        .map((c) => ({ id: c.id, postId: c.post_id, authorId: c.author_id, text: c.text, createdAt: c.created_at }))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    }));
+  }
+  async createPost(input: PostInput): Promise<Post> {
+    const v = postInput.parse(input);
+    const userId = await this.uid();
+    const r = must(
+      await this.client
+        .from('posts')
+        .insert({
+          club_id: v.clubId,
+          author_id: userId,
+          kind: v.rideId && v.title ? 'role' : 'foto',
+          ride_id: v.rideId,
+          title: v.title,
+          text: v.text,
+          place: v.place,
+          photos: v.photos
+        })
+        .select()
+        .single()
+    );
+    return {
+      id: r.id,
+      clubId: r.club_id,
+      authorId: r.author_id,
+      kind: r.kind,
+      rideId: r.ride_id,
+      stopId: r.stop_id,
+      title: r.title,
+      text: r.text,
+      place: r.place,
+      photos: r.photos ?? [],
+      createdAt: r.created_at,
+      likedBy: [],
+      comments: []
+    };
+  }
+  async toggleLike(postId: string) {
+    const userId = await this.uid();
+    const del = must(await this.client.from('post_likes').delete().eq('post_id', postId).eq('user_id', userId).select());
+    if (!del.length) must(await this.client.from('post_likes').insert({ post_id: postId, user_id: userId }));
+  }
+  async addComment(postId: string, text: string) {
+    const userId = await this.uid();
+    must(await this.client.from('comments').insert({ post_id: postId, author_id: userId, text: text.trim().slice(0, 500) }));
+  }
+
+  async uploadPhoto(file: Blob, folder: 'avatars' | 'motos' | 'rides' | 'posts' | 'stops') {
+    const userId = await this.uid();
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${folder}/${userId}/${crypto.randomUUID()}.${ext}`;
+    must(await this.client.storage.from('photos').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false }));
+    return this.client.storage.from('photos').getPublicUrl(path).data.publicUrl;
+  }
+
+  async familyLink(rideId: string) {
+    return must(await this.client.rpc('family_link', { p_ride: rideId })) as string;
+  }
+  async familyView(token: string): Promise<FamilyView | null> {
+    const raw = must(await this.client.rpc('family_view', { p_token: token })) as Row | null;
+    if (!raw) return null;
+    if (raw.expired) {
+      return {
+        state: 'expirado',
+        rider: { firstName: raw.riderName, avatarUrl: null },
+        ride: { title: raw.rideTitle, startsAt: '', endsAt: '', origin: '', destination: '' },
+        clubName: '',
+        stops: [],
+        companions: { count: 0, avatars: [] },
+        lastUpdate: null
+      };
+    }
+    const ride: Ride = {
+      id: raw.ride.id,
+      clubId: '',
+      title: raw.ride.title,
+      startsAt: raw.ride.startsAt,
+      endsAt: raw.ride.endsAt,
+      closedAt: raw.ride.closedAt,
+      coverUrl: null,
+      createdBy: '',
+      note: null,
+      roadType: 'asfalto',
+      checkinsEnabled: true,
+      familyLinkEnabled: true,
+      stops: (raw.stops as Row[]).map((s) => ({ ...s, stayMin: null, photoUrl: null }) as Stop)
+    };
+    return buildFamilyView({
+      ride,
+      riderName: raw.riderName,
+      riderAvatar: raw.riderAvatar,
+      clubName: raw.clubName,
+      checkins: (raw.checkins as Row[]).map((c) => ({ id: c.id, rideId: ride.id, stopId: c.stopId, userId: '', at: c.at })),
+      companions: raw.companions,
+      expiresAt: raw.expiresAt
+    });
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "role",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @role/web dev",
+    "build": "pnpm --filter @role/web build",
+    "preview": "pnpm --filter @role/web preview",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

@@ -1,0 +1,364 @@
+// Dados de demonstração: o Lobos da Serra MC das telas aprovadas.
+// As datas são relativas a "agora", para o demo sempre ter um próximo rolê.
+
+import { addMinutes } from '../rides';
+import type { Checkin, Club, Comment, FamilyLink, Membership, Moto, Post, Profile, Ride, RsvpRow, Stop } from '../types';
+
+export interface DemoDb {
+  version: number;
+  me: string | null;
+  profiles: Profile[];
+  motos: Moto[];
+  clubs: Club[];
+  memberships: Membership[];
+  rides: Ride[];
+  rsvps: RsvpRow[];
+  checkins: Checkin[];
+  posts: Post[];
+  familyLinks: FamilyLink[];
+}
+
+export const DEMO_VERSION = 3;
+
+const photo = (base: string, name: string) => `${base}demo/${name}.jpg`;
+
+/** PRNG determinístico, para o demo ser igual em toda máquina. */
+const rng = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+};
+
+const atDay = (now: Date, offsetDays: number, hhmm: string): Date => {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, h, m);
+};
+
+/** Próximo sábado com pelo menos `minDays` de distância. */
+const nextSaturday = (now: Date, minDays: number): number => {
+  for (let d = minDays; d < minDays + 7; d++) if (atDay(now, d, '0:00').getDay() === 6) return d;
+  return minDays;
+};
+
+export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
+  const P = (name: string) => photo(assetBase, name);
+  const people: Array<[string, string, string | null, string, Membership['role']]> = [
+    ['marcos', 'Marcos Lima', P('marcos'), 'BMW R 1250 GS', 'presidente'],
+    ['rafael', 'Rafael Moreira', P('rafael'), 'Triumph Tiger 900 GT', 'diretor'],
+    ['juliana', 'Juliana Alves', P('juliana'), 'Honda CB 500X', 'membro'],
+    ['tiago', 'Tiago Prado', P('tiago'), 'Royal Enfield Himalayan', 'membro'],
+    ['carla', 'Carla Souza', P('carla'), 'Yamaha Ténéré 700', 'membro'],
+    ['pedro', 'Pedro Nunes', P('pedro'), 'Harley-Davidson Fat Boy', 'membro'],
+    ['luiz', 'Luiz Fernando', null, 'Honda Africa Twin', 'membro'],
+    ['renata', 'Renata Dias', null, 'Kawasaki Versys 650', 'membro'],
+    ['gustavo', 'Gustavo Ramos', null, 'BMW F 850 GS', 'membro'],
+    ['paula', 'Paula Mendes', null, 'Triumph Street Twin', 'membro'],
+    ['diego', 'Diego Carvalho', null, 'Yamaha XJ6', 'membro'],
+    ['fernanda', 'Fernanda Lopes', null, 'Honda NC 750X', 'membro'],
+    ['rodrigo', 'Rodrigo Teixeira', null, 'Ducati Multistrada V2', 'membro'],
+    ['aline', 'Aline Barros', null, 'Royal Enfield Interceptor', 'membro'],
+    ['marcelo', 'Marcelo Pinto', null, 'Harley-Davidson Road King', 'membro'],
+    ['camila', 'Camila Freitas', null, 'Suzuki V-Strom 650', 'membro'],
+    ['eduardo', 'Eduardo Santana', null, 'BMW R 1200 RT', 'membro'],
+    ['vanessa', 'Vanessa Rocha', null, 'Honda CB 650R', 'membro'],
+    ['jorge', 'Jorge Almeida', null, 'Triumph Tiger 800', 'membro'],
+    ['simone', 'Simone Castro', null, 'Yamaha MT-03', 'membro'],
+    ['bruno', 'Bruno Moraes', null, 'Kawasaki Z900', 'membro'],
+    ['helena', 'Helena Vieira', null, 'Honda XRE 300', 'membro']
+  ];
+  const pending: Array<[string, string, string | null, string, string]> = [
+    ['andre', 'André Castro', null, 'Honda NC 750X', 'Pediu pelo link'],
+    ['bia', 'Beatriz Rocha', null, 'Yamaha MT-07', 'Indicada pela Juliana']
+  ];
+
+  const clubId = 'lobos';
+  const yearStart = new Date(now.getFullYear(), 0, 1);
+  const profiles: Profile[] = [...people, ...pending].map(([id, name, avatar]) => ({
+    id,
+    name,
+    city: 'Petrópolis, RJ',
+    avatarUrl: avatar
+  }));
+  const motos: Moto[] = [...people, ...pending].map(([id, , , model], i) => ({
+    id: `moto-${id}`,
+    userId: id,
+    model,
+    year: 2016 + (i % 8),
+    odometerKm: id === 'rafael' ? 31200 : 8000 + i * 3100,
+    photoUrl: id === 'rafael' ? P('adv') : null,
+    primary: true
+  }));
+  const rafaelMoto = motos.find((m) => m.userId === 'rafael');
+  if (rafaelMoto) rafaelMoto.year = 2023;
+
+  const memberships: Membership[] = [
+    ...people.map(([id, , , , role], i) => ({
+      clubId,
+      userId: id,
+      role,
+      status: 'ativo' as const,
+      joinedAt: new Date(2014 + (i % 10), i % 12, 1).toISOString(),
+      note: null
+    })),
+    ...pending.map(([id, , , moto, note]) => ({
+      clubId,
+      userId: id,
+      role: 'membro' as const,
+      status: 'pendente' as const,
+      joinedAt: atDay(now, -1, '19:30').toISOString(),
+      note: `${note} · ${moto}`
+    }))
+  ];
+
+  const club: Club = {
+    id: clubId,
+    name: 'Lobos da Serra MC',
+    initials: 'LS',
+    city: 'Petrópolis, RJ',
+    foundedYear: 2014,
+    description: 'Rolês de fim de semana pela serra fluminense e por Minas. Café cedo, estrada boa e todo mundo junto.',
+    coverUrl: P('group'),
+    inviteCode: 'LOBOS7',
+    rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
+    planName: 'Clube · até 50 membros',
+    planRenewsAt: new Date(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0), (now.getMonth() + 1) % 12, 15).toISOString()
+  };
+
+  const rides: Ride[] = [];
+  const rsvps: RsvpRow[] = [];
+  const memberIds = people.map(([id]) => id);
+
+  type StopDef = [Stop['kind'], string, number, string, number | null];
+  const makeRide = (
+    id: string,
+    title: string,
+    start: Date,
+    stops: StopDef[],
+    opts: Partial<Pick<Ride, 'coverUrl' | 'note' | 'roadType' | 'createdBy'>> & { days?: number } = {}
+  ): Ride => {
+    const last = stops[stops.length - 1];
+    const end = new Date(start);
+    end.setDate(end.getDate() + (opts.days ?? 1) - 1);
+    const [eh = 18, em = 0] = (last?.[3] ?? '18:00').split(':').map(Number);
+    end.setHours(eh, em, 0, 0);
+    const ride: Ride = {
+      id,
+      clubId,
+      title,
+      startsAt: start.toISOString(),
+      endsAt: end.toISOString(),
+      coverUrl: opts.coverUrl ?? null,
+      createdBy: opts.createdBy ?? 'marcos',
+      note: opts.note ?? null,
+      roadType: opts.roadType ?? 'asfalto',
+      checkinsEnabled: true,
+      familyLinkEnabled: true,
+      closedAt: null,
+      stops: stops.map(([kind, name, km, time, stayMin], i) => ({
+        id: `${id}-s${i}`,
+        kind,
+        position: i,
+        name,
+        km,
+        time,
+        stayMin,
+        photoUrl: null
+      }))
+    };
+    rides.push(ride);
+    return ride;
+  };
+
+  const rsvp = (rideId: string, ids: string[], status: RsvpRow['status']) => {
+    for (const userId of ids) rsvps.push({ rideId, userId, status, attended: null, updatedAt: now.toISOString() });
+  };
+
+  // Próximos rolês
+  const sat = nextSaturday(now, 4);
+  const estrada = makeRide(
+    'estrada-real',
+    'Estrada Real',
+    atDay(now, sat, '7:00'),
+    [
+      ['saida', 'Posto na BR-040, Petrópolis', 0, '7:00', null],
+      ['parada', 'Café em Areal', 52, '8:00', 20],
+      ['parada', 'Almoço em Juiz de Fora', 140, '11:30', 60],
+      ['parada', 'Abastecer em São João del-Rei', 285, '15:00', 15],
+      ['chegada', 'Tiradentes', 310, '16:00', null]
+    ],
+    {
+      coverUrl: P('curve'),
+      note: 'Saída pontual às 7h. Tanque cheio, capa de chuva na bolsa e documento em dia. Quem quiser café antes, 6h30 no posto.'
+    }
+  );
+  rsvp(estrada.id, ['marcos', 'juliana', 'tiago', 'carla', 'pedro', 'luiz', 'renata', 'gustavo', 'paula', 'diego', 'fernanda', 'rodrigo', 'aline', 'marcelo'], 'vou');
+  rsvp(estrada.id, ['camila', 'eduardo', 'vanessa'], 'talvez');
+
+  const cafe = makeRide('cafe-itaipava', 'Café em Itaipava', atDay(now, sat + 15, '8:00'), [
+    ['saida', 'Praça da Liberdade, Petrópolis', 0, '8:00', null],
+    ['parada', 'Mirante da Estrada União e Indústria', 18, '8:30', 10],
+    ['chegada', 'Café em Itaipava', 30, '9:00', null]
+  ], { coverUrl: P('lone') });
+  // O rolê de café é ida e volta: 60 km no total
+  const cafeEnd = cafe.stops[cafe.stops.length - 1];
+  if (cafeEnd) cafeEnd.km = 60;
+  rsvp(cafe.id, ['marcos', 'juliana', 'tiago', 'luiz', 'renata', 'paula', 'diego', 'aline', 'helena'], 'vou');
+
+  const maua = makeRide('visconde-maua', 'Visconde de Mauá', atDay(now, sat + 28, '7:30'), [
+    ['saida', 'Posto na BR-040, Petrópolis', 0, '7:30', null],
+    ['parada', 'Café em Penedo', 150, '10:00', 30],
+    ['chegada', 'Pousada em Visconde de Mauá', 210, '12:30', null]
+  ], { coverUrl: P('misty'), days: 2, note: 'Pousada reservada para 12. Confirme até quarta.' });
+  const mauaEnd = maua.stops[maua.stops.length - 1];
+  if (mauaEnd) mauaEnd.km = 420;
+  rsvp(maua.id, ['marcos', 'rafael', 'juliana', 'tiago', 'carla', 'gustavo', 'rodrigo', 'marcelo', 'eduardo', 'jorge', 'bruno'], 'vou');
+
+  const paraty = makeRide('paraty', 'Serra do Mar até Paraty', atDay(now, sat + 56, '6:30'), [
+    ['saida', 'Posto na BR-040, Petrópolis', 0, '6:30', null],
+    ['parada', 'Café em Angra dos Reis', 190, '10:00', 30],
+    ['chegada', 'Paraty', 260, '11:30', null]
+  ], { coverUrl: P('adv') });
+  rsvp(paraty.id, ['marcos', 'carla', 'pedro', 'renata', 'simone', 'bruno'], 'vou');
+
+  // Rolês anteriores, com fotos e posts
+  const serra = makeRide('serra-orgaos', 'Volta pela Serra dos Órgãos', atDay(now, -8, '7:00'), [
+    ['saida', 'Posto da Serra, Petrópolis', 0, '7:00', null],
+    ['parada', 'Café em Teresópolis', 48, '8:10', 20],
+    ['parada', 'Mirante do Soberbo', 70, '9:00', 15],
+    ['parada', 'Almoço em Itaipava', 150, '12:30', 60],
+    ['chegada', 'Petrópolis', 186, '14:30', null]
+  ], { coverUrl: P('lone') });
+  rsvp(serra.id, ['marcos', 'rafael', 'juliana', 'tiago', 'carla', 'luiz', 'renata', 'gustavo', 'diego', 'rodrigo', 'aline', 'jorge'], 'vou');
+
+  const soberbo = makeRide('mirante-soberbo', 'Mirante do Soberbo', atDay(now, -16, '8:00'), [
+    ['saida', 'Praça da Liberdade, Petrópolis', 0, '8:00', null],
+    ['parada', 'Mirante do Soberbo', 46, '9:00', 30],
+    ['chegada', 'Petrópolis', 92, '11:00', null]
+  ], { coverUrl: P('curve') });
+  rsvp(soberbo.id, ['marcos', 'rafael', 'juliana', 'tiago', 'carla', 'pedro', 'luiz', 'paula', 'fernanda', 'marcelo', 'camila', 'eduardo', 'vanessa', 'simone', 'helena'], 'vou');
+
+  const penedo = makeRide('penedo-maua', 'Penedo e Mauá', atDay(now, -30, '7:00'), [
+    ['saida', 'Posto na BR-040, Petrópolis', 0, '7:00', null],
+    ['parada', 'Penedo', 150, '10:00', 60],
+    ['chegada', 'Petrópolis', 380, '17:00', null]
+  ], { coverUrl: P('misty') });
+  rsvp(penedo.id, ['marcos', 'rafael', 'juliana', 'tiago', 'gustavo', 'rodrigo', 'jorge', 'bruno', 'eduardo', 'renata'], 'vou');
+
+  const araras = makeRide('cafe-araras', 'Café em Araras', atDay(now, -36, '8:00'), [
+    ['saida', 'Praça da Liberdade, Petrópolis', 0, '8:00', null],
+    ['chegada', 'Café em Araras', 48, '9:00', null]
+  ], { coverUrl: P('group') });
+  rsvp(araras.id, memberIds.slice(0, 18), 'vou');
+
+  // Histórico do ano (só para km e ranking ficarem com cara de ano inteiro)
+  const rand = rng(2014);
+  const places = ['Itaipava', 'Teresópolis', 'Juiz de Fora', 'Vassouras', 'Miguel Pereira', 'Paty do Alferes', 'Três Rios', 'Conservatória', 'Lumiar', 'Nova Friburgo', 'Penedo', 'Barra do Piraí', 'Valença', 'Sana', 'Secretário', 'Pedro do Rio', 'Paraíba do Sul', 'Areal'];
+  const daysBack = Math.floor((atDay(now, -40, '0:00').getTime() - yearStart.getTime()) / 86_400_000);
+  const historyCount = Math.max(0, Math.min(30, Math.floor(daysBack / 7)));
+  for (let i = 0; i < historyCount; i++) {
+    const offset = -40 - Math.floor((i * daysBack) / Math.max(1, historyCount));
+    const place = places[i % places.length] ?? 'Itaipava';
+    const kmTotal = 60 + Math.round(rand() * 34) * 10;
+    const start = atDay(now, offset, '7:30');
+    const r = makeRide(`hist-${i}`, `Rolê até ${place}`, start, [
+      ['saida', 'Posto na BR-040, Petrópolis', 0, '7:30', null],
+      ['parada', place, Math.round(kmTotal / 2), addMinutes('7:30', Math.round(kmTotal * 0.7)), 45],
+      ['chegada', 'Petrópolis', kmTotal, addMinutes('7:30', Math.round(kmTotal * 1.5) + 45), null]
+    ]);
+    // Os mais assíduos vão mais; Rafael vai em cerca de 70%.
+    const going = memberIds.filter((id, idx) => rand() < (id === 'rafael' ? 0.72 : 0.85 - idx * 0.03));
+    rsvp(r.id, going, 'vou');
+  }
+
+  const checkins: Checkin[] = [
+    { id: 'ck1', rideId: serra.id, stopId: `${serra.id}-s0`, userId: 'juliana', at: atDay(now, -8, '7:12').toISOString() },
+    { id: 'ck2', rideId: serra.id, stopId: `${serra.id}-s1`, userId: 'tiago', at: atDay(now, -8, '8:14').toISOString() }
+  ];
+
+  const c = (id: string, postId: string, authorId: string, text: string, at: Date): Comment => ({
+    id,
+    postId,
+    authorId,
+    text,
+    createdAt: at.toISOString()
+  });
+
+  const posts: Post[] = [
+    {
+      id: 'p-checkin-tiago',
+      clubId,
+      authorId: 'tiago',
+      kind: 'checkin',
+      rideId: serra.id,
+      stopId: `${serra.id}-s1`,
+      title: null,
+      text: null,
+      place: 'Café em Teresópolis',
+      photos: [],
+      createdAt: atDay(now, -8, '8:14').toISOString(),
+      likedBy: [],
+      comments: []
+    },
+    {
+      id: 'p-checkin-juliana',
+      clubId,
+      authorId: 'juliana',
+      kind: 'checkin',
+      rideId: serra.id,
+      stopId: `${serra.id}-s0`,
+      title: null,
+      text: null,
+      place: 'Posto da Serra',
+      photos: [],
+      createdAt: atDay(now, -8, '7:12').toISOString(),
+      likedBy: [],
+      comments: []
+    },
+    {
+      id: 'p-serra',
+      clubId,
+      authorId: 'marcos',
+      kind: 'role',
+      rideId: serra.id,
+      stopId: null,
+      title: 'Volta pela Serra dos Órgãos',
+      text: 'Saída com neblina e chegada com sol. Melhor trecho depois de Teresópolis.',
+      place: null,
+      photos: [P('lone'), P('group'), P('adv'), P('curve'), P('misty')],
+      createdAt: atDay(now, -8, '18:20').toISOString(),
+      likedBy: memberIds.slice(2, 25).filter((id) => id !== 'rafael'),
+      comments: [
+        c('c1', 'p-serra', 'juliana', 'Que dia! Aquele trecho depois de Teresópolis valeu tudo.', atDay(now, -8, '19:02')),
+        c('c2', 'p-serra', 'tiago', 'Bora repetir em março.', atDay(now, -8, '20:40'))
+      ]
+    },
+    {
+      id: 'p-carla',
+      clubId,
+      authorId: 'carla',
+      kind: 'foto',
+      rideId: soberbo.id,
+      stopId: null,
+      title: null,
+      text: 'Parada no mirante antes da neblina fechar tudo.',
+      place: 'Mirante do Soberbo',
+      photos: [P('misty')],
+      createdAt: atDay(now, -16, '9:20').toISOString(),
+      likedBy: memberIds.filter((id) => id !== 'rafael' && id !== 'carla').slice(0, 19),
+      comments: [c('c3', 'p-carla', 'marcos', 'Neblina perfeita. Foto de capa do clube.', atDay(now, -16, '10:05'))]
+    }
+  ];
+
+  return {
+    version: DEMO_VERSION,
+    me: null,
+    profiles,
+    motos,
+    clubs: [club],
+    memberships,
+    rides,
+    rsvps,
+    checkins,
+    posts,
+    familyLinks: []
+  };
+};
