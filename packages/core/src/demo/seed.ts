@@ -46,6 +46,46 @@ const nextSaturday = (now: Date, minDays: number): number => {
   return minDays;
 };
 
+
+// Coordenadas dos lugares do demo, para o mapa de verdade e a previsão do tempo.
+const COORDS: Record<string, [number, number]> = {
+  'Posto na BR-040, Petrópolis': [-22.4905, -43.1689],
+  'Praça da Liberdade, Petrópolis': [-22.5129, -43.1793],
+  'Posto da Serra, Petrópolis': [-22.4958, -43.1734],
+  Petrópolis: [-22.505, -43.1786],
+  Areal: [-22.2311, -43.1053],
+  'Juiz de Fora': [-21.7642, -43.3496],
+  'São João del-Rei': [-21.1356, -44.2614],
+  Tiradentes: [-21.11, -44.1781],
+  'Mirante da Estrada União e Indústria': [-22.4612, -43.1482],
+  Itaipava: [-22.3897, -43.1346],
+  Penedo: [-22.43, -44.5228],
+  'Visconde de Mauá': [-22.3333, -44.5333],
+  'Angra dos Reis': [-23.0067, -44.3181],
+  Paraty: [-23.2178, -44.7131],
+  Teresópolis: [-22.4165, -42.9752],
+  'Mirante do Soberbo': [-22.458, -42.986],
+  Araras: [-22.428, -43.244],
+  Vassouras: [-22.4039, -43.6628],
+  'Miguel Pereira': [-22.4542, -43.4689],
+  'Paty do Alferes': [-22.4286, -43.4189],
+  'Três Rios': [-22.1167, -43.2089],
+  Conservatória: [-22.2867, -43.93],
+  Lumiar: [-22.3536, -42.3236],
+  'Nova Friburgo': [-22.2819, -42.5311],
+  'Barra do Piraí': [-22.47, -43.8256],
+  Valença: [-22.2456, -43.7],
+  Sana: [-22.35, -42.19],
+  Secretário: [-22.39, -43.09],
+  'Pedro do Rio': [-22.33, -43.13],
+  'Paraíba do Sul': [-22.1619, -43.2925]
+};
+const coordsOf = (name: string): { lat: number; lon: number } | null => {
+  const key = COORDS[name] ? name : name.replace(/^(Café|Almoço|Abastecer|Pousada) em /, '');
+  const c = COORDS[key];
+  return c ? { lat: c[0], lon: c[1] } : null;
+};
+
 export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
   const P = (name: string) => photo(assetBase, name);
   const people: Array<[string, string, string | null, string, Membership['role']]> = [
@@ -176,7 +216,9 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
         km,
         time,
         stayMin,
-        photoUrl: null
+        photoUrl: null,
+        lat: coordsOf(name)?.lat ?? null,
+        lon: coordsOf(name)?.lon ?? null
       }))
     };
     rides.push(ride);

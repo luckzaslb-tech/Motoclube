@@ -2,6 +2,7 @@ import { fmt, midStops, rideDistance, routeLabel, type RideWithRsvps } from '@ro
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMemberMap } from '../lib/queries';
+import { WeatherLine } from './RideExtras';
 import { Faces, Photo } from './ui';
 
 /**
@@ -26,6 +27,7 @@ export function NextRideCard({ ride, clubId, footer }: { ride: RideWithRsvps; cl
           <span className="muted" style={{ fontSize: 15 }}>
             {routeLabel(ride)} · {fmt.km(rideDistance(ride))} · {fmt.plural(midStops(ride).length, 'parada', 'paradas')}
           </span>
+          <WeatherLine ride={ride} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
             <Faces size={26} people={going.slice(0, 4).map((r) => ({ name: map.get(r.userId)?.profile.name ?? '?', url: map.get(r.userId)?.profile.avatarUrl ?? null }))} />
             <span className="muted" style={{ fontSize: 14 }}>{fmt.plural(going.length, 'confirmado', 'confirmados')}</span>

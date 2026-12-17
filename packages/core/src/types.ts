@@ -284,7 +284,7 @@ export interface FamilyView {
   rider: { firstName: string; avatarUrl: string | null };
   ride: { title: string; startsAt: string; endsAt: string; origin: string; destination: string };
   clubName: string;
-  stops: Array<Pick<Stop, 'id' | 'kind' | 'name' | 'km' | 'time'> & { checkedAt: string | null }>;
+  stops: Array<Pick<Stop, 'id' | 'kind' | 'name' | 'km' | 'time' | 'lat' | 'lon'> & { checkedAt: string | null }>;
   companions: { count: number; avatars: string[] };
   lastUpdate: string | null;
 }

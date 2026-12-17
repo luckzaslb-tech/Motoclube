@@ -39,7 +39,7 @@ export const buildFamilyView = (raw: FamilyRaw, now = new Date()): FamilyView =>
       destination: destination(ride)?.name ?? ''
     },
     clubName: raw.clubName,
-    stops: stops.map((s) => ({ id: s.id, kind: s.kind, name: s.name, km: s.km, time: s.time, checkedAt: byStop.get(s.id) ?? null })),
+    stops: stops.map((s) => ({ id: s.id, kind: s.kind, name: s.name, km: s.km, time: s.time, lat: s.lat ?? null, lon: s.lon ?? null, checkedAt: byStop.get(s.id) ?? null })),
     companions: raw.companions,
     lastUpdate: last?.at ?? null
   };

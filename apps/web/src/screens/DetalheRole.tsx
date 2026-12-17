@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { RideCostCard, RideWeather } from '../components/RideExtras';
 import { RouteMap } from '../components/RouteMap';
 import { Timeline } from '../components/Timeline';
 import { Avatar, ErrorNote, Faces, NavBar, Photo, Sheet, Skeleton, Switch, useToast } from '../components/ui';
@@ -278,6 +279,9 @@ export function DetalheRole() {
             }}
           />
         </section>
+
+        {!finished && !cancelled && <RideWeather ride={r} />}
+        {!finished && !cancelled && <RideCostCard ride={r} me={me} />}
 
         {!finished && !cancelled && <Navigate ride={r} me={me} />}
 

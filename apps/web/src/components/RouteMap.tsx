@@ -1,7 +1,10 @@
 import { isRoundTrip, shortPlace, sortStops, turnaround, type Stop } from '@role/core';
+import { lazy, Suspense } from 'react';
 
-// Ilustração da rota no estilo das telas. Não é um mapa real (mapa de verdade
-// fica para o app nativo): as paradas ficam na curva na proporção do km.
+// Com as paradas escolhidas na busca (com coordenadas), mostra o mapa de
+// verdade (RealMap, carregado só quando precisa). Sem coordenadas, fica a
+// ilustração no estilo das telas, com as paradas na curva na proporção do km.
+const RealMap = lazy(() => import('./RealMap'));
 
 type Pt = [number, number];
 const SEGMENTS: Array<[Pt, Pt, Pt, Pt]> = [
@@ -43,7 +46,27 @@ export const pointAt = (fraction: number): Pt => {
   return s?.p ?? [0, 0];
 };
 
-export function RouteMap({
+type RouteMapProps = {
+  stops: Array<Pick<Stop, 'kind' | 'name' | 'km' | 'position'> & Partial<Pick<Stop, 'lat' | 'lon'>>>;
+  height?: number;
+  label: string;
+  /** Posição destacada (fração 0–1 do caminho), ex.: última parada com check-in. */
+  marker?: { fraction: number; avatar?: string | null };
+};
+
+export function RouteMap(props: RouteMapProps) {
+  const located = props.stops.filter((s): s is typeof s & { lat: number; lon: number } => s.lat != null && s.lon != null);
+  if (located.length >= 2 && located.length === props.stops.length) {
+    return (
+      <Suspense fallback={<div className="real-map" style={{ height: props.height ?? 210 }} />}>
+        <RealMap stops={located} height={props.height ?? 210} label={props.label} marker={props.marker} />
+      </Suspense>
+    );
+  }
+  return <RouteIllustration {...props} />;
+}
+
+function RouteIllustration({
   stops,
   height,
   label,

@@ -40,7 +40,8 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
    - `20261216100000_commutes.sql`: trajeto fixo;
    - `20261216200000_push_and_badge.sql`: push do lembrete e cor do escudo do clube;
    - `20261217000000_membros_e_correcoes.sql`: cargos, tirar e sair do clube, apagar conta, editar e apagar post e comentário, desfazer check-in;
-   - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube.
+   - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube;
+   - `20261219000000_family_view_coords.sql`: coordenadas das paradas na página da família (mapa de verdade).
 
    Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:

@@ -574,3 +574,33 @@ input[type='date'].inline-input, input[type='time'].inline-input { -webkit-appea
   .tour-spot, .tour-shade, .tour-count i { transition: none; }
   .tour-bubble { animation: none; }
 }
+
+/* Mapa de verdade (RealMap, Leaflet) */
+.real-map .leaflet-tile-pane { filter: saturate(0.75); }
+.real-map { width: 100%; background: var(--map-ground); z-index: 0; isolation: isolate; }
+.real-map .leaflet-control-attribution { font-size: 9px; background: rgba(255,255,255,0.7); padding: 0 4px; }
+@media (prefers-color-scheme: dark) {
+  .real-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.6); }
+  .real-map .leaflet-control-attribution { background: rgba(0,0,0,0.5); color: #aaa; }
+  .real-map .leaflet-control-attribution a { color: #ccc; }
+}
+.leaflet-tooltip.map-label {
+  background: var(--card); color: var(--label); border: 0; border-radius: 8px; padding: 2px 7px;
+  font: 600 11px/1.4 inherit; font-family: inherit; box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+}
+.leaflet-tooltip.map-label::before { display: none; }
+.map-me { position: relative; }
+.map-me .face {
+  position: absolute; inset: 0; border-radius: 50%; background: var(--tint); border: 2.5px solid #fff;
+  overflow: hidden; box-shadow: 0 1px 5px rgba(0,0,0,0.3);
+}
+.map-me .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.map-me .pulse { position: absolute; inset: -6px; border-radius: 50%; background: var(--tint); opacity: 0.3; animation: map-pulse 1.8s ease-out infinite; }
+@keyframes map-pulse { from { transform: scale(0.7); opacity: 0.45; } to { transform: scale(1.5); opacity: 0; } }
+
+/* Clima e gastos do rolê */
+.wx-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 0.5px solid var(--sep); }
+.wx-icon { font-size: 24px; width: 30px; text-align: center; line-height: 1; }
+.wx-temp { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.wx-alert { margin: 0 16px 12px; padding: 10px 12px; border-radius: 12px; background: var(--tint-soft); font-size: 14px; line-height: 1.4; }
+.wx-alert.warn { background: rgba(255, 149, 0, 0.14); }

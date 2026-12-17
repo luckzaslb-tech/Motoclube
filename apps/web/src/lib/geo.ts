@@ -140,3 +140,29 @@ export const placePhotos = async (place: LatLon & { area?: boolean }, signal?: A
   }
   return [...new Set(urls)].slice(0, 8);
 };
+
+const geometryCache = new Map<string, Array<[number, number]>>();
+
+/** Desenho da estrada entre os pontos, em [lat, lon], para o mapa. Sem rota, liga os pontos em linha reta. */
+export const routeGeometry = async (points: LatLon[], signal?: AbortSignal): Promise<Array<[number, number]>> => {
+  const straight = points.map((p): [number, number] => [p.lat, p.lon]);
+  if (points.length < 2) return straight;
+  const path = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  const hit = geometryCache.get(path);
+  if (hit) return hit;
+  for (const base of ROUTERS) {
+    try {
+      const r = await fetch(`${base}${path}?overview=full&geometries=geojson`, { signal });
+      const j = (await r.json()) as { code: string; routes?: Array<{ geometry: { coordinates: Array<[number, number]> } }> };
+      const coords = j.routes?.[0]?.geometry.coordinates;
+      if (j.code === 'Ok' && coords?.length) {
+        const line = coords.map(([lon, lat]): [number, number] => [lat, lon]);
+        geometryCache.set(path, line);
+        return line;
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+    }
+  }
+  return straight;
+};
