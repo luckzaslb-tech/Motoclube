@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { Tour } from './components/Tour';
 import { Loading, TabBar } from './components/ui';
 import { useSession } from './lib/session';
 import { Aguardando } from './screens/Aguardando';
@@ -45,6 +46,7 @@ function Tabs() {
     <>
       <Outlet />
       <TabBar />
+      <Tour />
     </>
   );
 }

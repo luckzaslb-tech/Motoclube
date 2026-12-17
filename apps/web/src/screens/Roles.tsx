@@ -40,7 +40,7 @@ export function Roles() {
       <NavBar
         title="Rolês"
         right={
-          <Link className="circle-btn tap create-btn" to="/roles/novo" aria-label="Criar rolê" style={{ marginRight: 6 }}>
+          <Link className="circle-btn tap create-btn" data-tour="criar-role" to="/roles/novo" aria-label="Criar rolê" style={{ marginRight: 6 }}>
             <Icon name="plus" size={18} strokeWidth={2.6} />
           </Link>
         }

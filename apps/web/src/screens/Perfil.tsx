@@ -13,6 +13,7 @@ import { disableReminders, enableReminders, notificationState } from '../lib/not
 import { shareOrCopy } from '../lib/share';
 import { TEXT_SIZES, useTextSize } from '../lib/textSize';
 import { useClub } from '../lib/session';
+import { startTour } from '../lib/tour';
 
 export function Perfil() {
   const { club, clubId, me, memberships, setClubId } = useClub();
@@ -292,6 +293,14 @@ function Ajustes() {
             {notif === 'denied' ? null : <Switch id="notif-trajeto" checked={on} onChange={(v) => void toggle(v)} disabled={busy} />}
           </div>
         )}
+        <button className="row" onClick={startTour} style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
+          <span className="icon-tile" style={{ background: 'var(--tint)' }}><Icon name="navigate" size={17} strokeWidth={2} /></span>
+          <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>
+            <span className="row-title">Rever o tour</span>
+            <span className="row-sub">Mostra de novo onde fica cada coisa</span>
+          </span>
+          <Chevron />
+        </button>
       </div>
     </>
   );

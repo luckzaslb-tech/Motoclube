@@ -53,7 +53,7 @@ export function Clube() {
           <span className="role-pill">{fmt.roleLabel(m.role)}</span>
         </p>
         {club.description && <p style={{ marginTop: 10, fontSize: 16, lineHeight: 1.45 }}>{club.description}</p>}
-        <button className="btn sm block" style={{ marginTop: 16 }} onClick={() => setInviting(true)}>
+        <button className="btn sm block" data-tour="convidar" style={{ marginTop: 16 }} onClick={() => setInviting(true)}>
           <Icon name="addPerson" size={17} />
           Convidar para o clube
         </button>
@@ -141,7 +141,7 @@ export function Clube() {
 
         {isDirector && (
           <div className="card r16" style={{ marginTop: 28 }}>
-            <Link className="row" to="/painel">
+            <Link className="row" to="/painel" data-tour="painel">
               <span className="icon-tile" style={{ background: '#636366' }}>
                 <Icon name="sliders" size={18} />
               </span>

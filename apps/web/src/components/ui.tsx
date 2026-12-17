@@ -113,7 +113,7 @@ export function TabBar() {
   return (
     <nav className="tabbar" aria-label="Abas">
       {TABS.map(([to, label, icon]) => (
-        <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+        <NavLink key={to} to={to} data-tour={`tab-${to.slice(1)}`} className={({ isActive }) => (isActive ? 'active' : '')}>
           {({ isActive }) => (
             <>
               <span className="tab-icon">
