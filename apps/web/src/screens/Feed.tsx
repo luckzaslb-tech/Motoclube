@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { PhotoPicker } from '../components/PhotoPicker';
-import { Avatar, ErrorNote, Faces, Loading, NavBar, Photo, Segmented, Sheet } from '../components/ui';
+import { Avatar, ErrorNote, Faces, Skeleton, NavBar, Photo, Segmented, Sheet } from '../components/ui';
 import { api, appUrl } from '../lib/api';
 import { useMemberMap, usePosts, useRides, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
@@ -42,7 +42,7 @@ export function Feed() {
         <Segmented label="Filtrar publicações" value={tab} onChange={setTab} options={[['all', 'Todos'], ['rides', 'Rolês'], ['photos', 'Fotos']]} />
       </div>
 
-      {posts.isLoading && <Loading />}
+      {posts.isLoading && <Skeleton inset rows={2} />}
       <div className="enter stack gap-12">
         {pinned && tab !== 'photos' && <PinnedRide ride={pinned} me={me} clubId={clubId} map={map} />}
         {list.map((p) => {

@@ -1,6 +1,8 @@
-import type { MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
+import type { CommuteInput, DocInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
 import type {
   Checkin,
+  Commute,
+  CommuteLog,
   Club,
   ClubRules,
   FamilyView,
@@ -9,6 +11,8 @@ import type {
   Member,
   Membership,
   Moto,
+  MotoDoc,
+  MotoEntry,
   Post,
   Profile,
   Ride,
@@ -24,6 +28,13 @@ export interface Session {
 export interface RideWithRsvps extends Ride {
   rsvps: RsvpRow[];
   checkins: Checkin[];
+}
+
+/** Inscrição de push do navegador (PushSubscription.toJSON()). */
+export interface PushSubscriptionInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
 }
 
 export interface JoinResult {
@@ -50,6 +61,32 @@ export interface RoleApi {
   updateProfile(input: ProfileInput): Promise<Profile>;
   listMotos(userId: string): Promise<Moto[]>;
   saveMoto(input: MotoInput): Promise<Moto>;
+  /** Marca uma moto do próprio piloto como principal (a que aparece no clube). */
+  setPrimaryMoto(motoId: string): Promise<void>;
+  /** Tira a moto da garagem. Se era a principal, a mais antiga que sobrar vira principal. */
+  deleteMoto(motoId: string): Promise<void>;
+  /** Diário das motos do próprio piloto (abastecimentos, manutenções, gastos). Privado. */
+  listEntries(): Promise<MotoEntry[]>;
+  /** Salva um registro. Se o odômetro do registro for maior, atualiza o da moto. */
+  saveEntry(input: EntryInput): Promise<MotoEntry>;
+  deleteEntry(entryId: string): Promise<void>;
+  /** Documentos com vencimento do próprio piloto. Privado. */
+  listDocs(): Promise<MotoDoc[]>;
+  saveDoc(input: DocInput): Promise<MotoDoc>;
+  deleteDoc(docId: string): Promise<void>;
+  /** Trajetos fixos do próprio piloto. Privados; nunca entram em ranking. */
+  listCommutes(): Promise<Commute[]>;
+  saveCommute(input: CommuteInput): Promise<Commute>;
+  deleteCommute(commuteId: string): Promise<void>;
+  listCommuteLogs(): Promise<CommuteLog[]>;
+  /**
+   * Responde se o trajeto aconteceu num dia. Feito = soma os km no odômetro
+   * da moto; desfazer uma resposta tira o que tinha sido somado.
+   */
+  answerCommute(commuteId: string, date: string, done: boolean): Promise<CommuteLog>;
+  /** Guarda o aparelho para receber lembretes com o app fechado. */
+  savePushSubscription(sub: PushSubscriptionInput): Promise<void>;
+  deletePushSubscription(endpoint: string): Promise<void>;
 
   // Clube
   myMemberships(): Promise<Array<Membership & { club: Club }>>;
@@ -62,6 +99,8 @@ export interface RoleApi {
   approveMember(clubId: string, userId: string): Promise<void>;
   declineMember(clubId: string, userId: string): Promise<void>;
   updateRules(clubId: string, rules: ClubRules): Promise<Club>;
+  /** Cor do escudo do clube (só diretores). null volta para a cor padrão. */
+  updateClubBadge(clubId: string, color: string | null): Promise<Club>;
 
   // Rolês
   listRides(clubId: string): Promise<RideWithRsvps[]>;

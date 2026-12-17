@@ -2,7 +2,7 @@
 // As datas são relativas a "agora", para o demo sempre ter um próximo rolê.
 
 import { addMinutes } from '../rides';
-import type { Checkin, Club, Comment, FamilyLink, Membership, Moto, Post, Profile, Ride, RsvpRow, Stop } from '../types';
+import type { Checkin, Club, Comment, Commute, CommuteLog, FamilyLink, Membership, Moto, MotoDoc, MotoEntry, Post, Profile, Ride, RsvpRow, Stop } from '../types';
 
 export interface DemoDb {
   version: number;
@@ -16,9 +16,13 @@ export interface DemoDb {
   checkins: Checkin[];
   posts: Post[];
   familyLinks: FamilyLink[];
+  entries: MotoEntry[];
+  docs: MotoDoc[];
+  commutes: Commute[];
+  commuteLogs: CommuteLog[];
 }
 
-export const DEMO_VERSION = 3;
+export const DEMO_VERSION = 7;
 
 const photo = (base: string, name: string) => `${base}demo/${name}.jpg`;
 
@@ -82,13 +86,19 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     id: `moto-${id}`,
     userId: id,
     model,
+    nickname: null,
+    style: null,
+    color: null,
     year: 2016 + (i % 8),
     odometerKm: id === 'rafael' ? 31200 : 8000 + i * 3100,
     photoUrl: id === 'rafael' ? P('adv') : null,
-    primary: true
+    primary: true,
+    plan: null
   }));
   const rafaelMoto = motos.find((m) => m.userId === 'rafael');
-  if (rafaelMoto) rafaelMoto.year = 2023;
+  if (rafaelMoto) Object.assign(rafaelMoto, { year: 2023, nickname: 'Tigrona', style: 'bigtrail', color: '#E8710A' });
+  // O Rafael tem uma segunda moto, para a garagem do demo ter mais de uma.
+  motos.push({ id: 'moto-rafael-2', userId: 'rafael', model: 'Honda CG 160 Titan', nickname: 'Titanzinha', style: 'naked', color: '#D93025', year: 2015, odometerKm: 104300, photoUrl: null, primary: false, plan: null });
 
   const memberships: Membership[] = [
     ...people.map(([id, , , , role], i) => ({
@@ -117,6 +127,7 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     foundedYear: 2014,
     description: 'Rolês de fim de semana pela serra fluminense e por Minas. Café cedo, estrada boa e todo mundo junto.',
     coverUrl: P('group'),
+    badgeColor: null,
     inviteCode: 'LOBOS7',
     rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
     planName: 'Clube · até 50 membros',
@@ -359,6 +370,62 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     rsvps,
     checkins,
     posts,
-    familyLinks: []
+    familyLinks: [],
+    ...careSeed(now)
   };
+};
+
+/**
+ * Diário e documentos do Rafael, para a garagem do demo ter o que mostrar:
+ * óleo e revisão perto de vencer, corrente atrasada, kit relação sem registro
+ * e IPVA vencendo em 20 dias.
+ */
+const careSeed = (now: Date): Pick<DemoDb, 'entries' | 'docs' | 'commutes' | 'commuteLogs'> => {
+  const ymd = (daysAgo: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const entries: MotoEntry[] = [];
+  let n = 0;
+  const add = (motoId: string, e: Omit<MotoEntry, 'id' | 'userId' | 'motoId' | 'createdAt' | 'liters' | 'fullTank' | 'items' | 'note'> & Partial<MotoEntry>) =>
+    entries.push({ id: `e${++n}`, userId: 'rafael', motoId, liters: null, fullTank: false, items: [], note: null, createdAt: now.toISOString(), ...e });
+
+  const tiger = 'moto-rafael';
+  // 14 abastecimentos, ~350 km cada, o mais recente há 2 dias. Um parcial no meio.
+  for (let i = 13; i >= 0; i--) {
+    const odo = 31200 - i * 350;
+    const partial = i === 6;
+    const liters = partial ? 8 : Math.round((16.4 + ((i * 7) % 10) / 10) * 10) / 10;
+    add(tiger, { kind: 'abastecimento', date: ymd(2 + i * 9), odometerKm: odo, liters, fullTank: !partial, costCents: Math.round(liters * 639), note: partial ? 'Posto na estrada' : null });
+  }
+  add(tiger, { kind: 'manutencao', date: ymd(168), odometerKm: 27000, items: ['oleo'], costCents: 48000, note: 'Oficina do Zé' });
+  add(tiger, { kind: 'manutencao', date: ymd(21), odometerKm: 29900, items: ['corrente'], costCents: 0, note: 'Eu mesmo' });
+  add(tiger, { kind: 'manutencao', date: ymd(425), odometerKm: 20000, items: ['pneus'], costCents: 210000, note: 'Par de pneus mistos' });
+  add(tiger, { kind: 'manutencao', date: ymd(335), odometerKm: 22000, items: ['revisao', 'freio'], costCents: 135000, note: 'Revisão na concessionária' });
+  add(tiger, { kind: 'gasto', date: ymd(5), odometerKm: null, costCents: 39000, note: 'Bolsa de tanque' });
+  add(tiger, { kind: 'gasto', date: ymd(64), odometerKm: null, costCents: 22000, note: 'Capa de chuva' });
+
+  const titan = 'moto-rafael-2';
+  add(titan, { kind: 'manutencao', date: ymd(40), odometerKm: 103000, items: ['oleo'], costCents: 6500, note: null });
+  add(titan, { kind: 'abastecimento', date: ymd(26), odometerKm: 103990, liters: 9.2, fullTank: true, costCents: 5880 });
+  add(titan, { kind: 'abastecimento', date: ymd(12), odometerKm: 104300, liters: 9.5, fullTank: true, costCents: 6070 });
+
+  const docs: MotoDoc[] = [
+    { id: 'd1', userId: 'rafael', motoId: tiger, kind: 'ipva', title: null, dueDate: ymd(-20), note: 'Cota única com desconto' },
+    { id: 'd2', userId: 'rafael', motoId: tiger, kind: 'licenciamento', title: null, dueDate: ymd(-125), note: null },
+    { id: 'd3', userId: 'rafael', motoId: tiger, kind: 'seguro', title: null, dueDate: ymd(-215), note: 'Apólice 4471-22' },
+    { id: 'd4', userId: 'rafael', motoId: null, kind: 'cnh', title: null, dueDate: ymd(-820), note: null }
+  ];
+  // Trajeto do trabalho na CG: respondido nas últimas semanas, ontem ficou sem resposta.
+  const commutes: Commute[] = [
+    { id: 'cm1', userId: 'rafael', motoId: titan, name: 'Casa → Trabalho', kmPerDay: 46, days: [1, 2, 3, 4, 5], remindAt: '18:30', active: true, startsOn: ymd(30) }
+  ];
+  const commuteLogs: CommuteLog[] = [];
+  for (let back = 2; back <= 30; back++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+    const done = back !== 9;
+    commuteLogs.push({ id: `cl${back}`, commuteId: 'cm1', userId: 'rafael', date: ymd(back), done, km: done ? 46 : 0 });
+  }
+  return { entries, docs, commutes, commuteLogs };
 };

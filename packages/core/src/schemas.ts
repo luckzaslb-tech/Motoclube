@@ -63,12 +63,70 @@ export type ProfileInput = z.infer<typeof profileInput>;
 export const motoInput = z.object({
   id: z.string().nullable(),
   model: z.string().trim().min(2, 'Qual é a moto?').max(60),
+  nickname: z.string().trim().max(30).nullable().optional().transform((s) => s || null),
+  style: z.enum(['trail', 'bigtrail', 'naked', 'esportiva', 'custom', 'touring', 'scooter']).nullable().optional().transform((s) => s ?? null),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable().optional().transform((s) => s ?? null),
   year: z.number().int().min(1900).max(2100).nullable(),
   odometerKm: z.number().int().min(0).max(2_000_000).nullable(),
-  photoUrl: z.string().nullable()
+  photoUrl: z.string().nullable(),
+  plan: z
+    .partialRecord(
+      z.enum(['oleo', 'corrente', 'relacao', 'pneus', 'freio', 'revisao']),
+      z.object({ km: z.number().int().min(100).max(200_000).nullable(), months: z.number().int().min(1).max(120).nullable() })
+    )
+    .nullable()
+    .optional()
+    .transform((p) => p ?? null)
 });
-export type MotoInput = z.infer<typeof motoInput>;
+export type MotoInput = z.input<typeof motoInput>;
 
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
+const maintItem = z.enum(['oleo', 'corrente', 'relacao', 'pneus', 'freio', 'revisao']);
+
+export const entryInput = z
+  .object({
+    id: z.string().nullable(),
+    motoId: z.string().min(1),
+    kind: z.enum(['abastecimento', 'manutencao', 'gasto']),
+    date: ymd,
+    odometerKm: z.number().int().min(0).max(2_000_000).nullable(),
+    costCents: z.number().int().min(0).max(100_000_000).nullable(),
+    liters: z.number().min(0.1).max(100).nullable(),
+    fullTank: z.boolean(),
+    items: z.array(maintItem).max(6),
+    note: z.string().trim().max(200).nullable().transform((s) => s || null)
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'abastecimento' && v.liters == null) ctx.addIssue({ code: 'custom', message: 'Quantos litros?', path: ['liters'] });
+    if (v.kind === 'manutencao' && v.items.length === 0 && !v.note) ctx.addIssue({ code: 'custom', message: 'Marque o que foi feito', path: ['items'] });
+    if (v.kind === 'gasto' && !v.note) ctx.addIssue({ code: 'custom', message: 'Com o que foi o gasto?', path: ['note'] });
+  });
+export type EntryInput = z.input<typeof entryInput>;
+
+export const docInput = z
+  .object({
+    id: z.string().nullable(),
+    motoId: z.string().nullable(),
+    kind: z.enum(['ipva', 'licenciamento', 'seguro', 'cnh', 'outro']),
+    title: z.string().trim().max(40).nullable().transform((s) => s || null),
+    dueDate: ymd,
+    note: z.string().trim().max(200).nullable().transform((s) => s || null)
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'outro' && !v.title) ctx.addIssue({ code: 'custom', message: 'Dê um nome para o documento', path: ['title'] });
+  });
+export type DocInput = z.input<typeof docInput>;
+
+export const commuteInput = z.object({
+  id: z.string().nullable(),
+  motoId: z.string().min(1, 'Escolha a moto'),
+  name: z.string().trim().min(1, 'Dê um nome ao trajeto').max(40),
+  kmPerDay: z.number().int('Use km inteiros').min(1, 'Quantos km por dia?').max(2000),
+  days: z.array(z.number().int().min(0).max(6)).min(1, 'Escolha pelo menos um dia').max(7),
+  remindAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida'),
+  active: z.boolean()
+});
+export type CommuteInput = z.input<typeof commuteInput>;
 export const inviteCode = z
   .string()
   .trim()

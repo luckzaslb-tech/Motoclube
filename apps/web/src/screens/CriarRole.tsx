@@ -218,13 +218,6 @@ export function CriarRole() {
               onChange={setFamily}
             />
           </div>
-          <div className="row row-sep" style={{ minHeight: 56, opacity: 0.55 }}>
-            <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
-              <span className="row-title">Localização a cada 20 min</span>
-              <span className="row-sub">Chega com o app para celular</span>
-            </span>
-            <span className="chip">Em breve</span>
-          </div>
         </div>
         <ErrorNote error={error} />
         {!error && firstIssue && title.trim() && <p className="footnote" style={{ margin: '0 16px' }}>{firstIssue}.</p>}

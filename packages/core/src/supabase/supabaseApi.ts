@@ -1,9 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { JoinResult, RideWithRsvps, RoleApi, Session } from '../api';
+import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { rideWindow } from '../rides';
-import { inviteCode, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { commuteInput, docInput, entryInput, inviteCode, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CommuteInput, DocInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
 import type {
   Checkin,
   Club,
@@ -14,6 +14,10 @@ import type {
   Member,
   Membership,
   Moto,
+  MotoDoc,
+  Commute,
+  CommuteLog,
+  MotoEntry,
   Post,
   Profile,
   Ride,
@@ -30,10 +34,56 @@ const toMoto = (r: Row): Moto => ({
   id: r.id,
   userId: r.user_id,
   model: r.model,
+  nickname: r.nickname ?? null,
+  style: r.style ?? null,
+  color: r.color ?? null,
   year: r.year,
   odometerKm: r.odometer_km,
   photoUrl: r.photo_url,
-  primary: r.is_primary
+  primary: r.is_primary,
+  plan: r.plan ?? null
+});
+const toEntry = (r: Row): MotoEntry => ({
+  id: r.id,
+  motoId: r.moto_id,
+  userId: r.user_id,
+  kind: r.kind,
+  date: r.date,
+  odometerKm: r.odometer_km,
+  costCents: r.cost_cents,
+  liters: r.liters == null ? null : Number(r.liters),
+  fullTank: r.full_tank,
+  items: r.items ?? [],
+  note: r.note,
+  createdAt: r.created_at
+});
+const toDoc = (r: Row): MotoDoc => ({
+  id: r.id,
+  userId: r.user_id,
+  motoId: r.moto_id,
+  kind: r.kind,
+  title: r.title,
+  dueDate: r.due_date,
+  note: r.note
+});
+const toCommute = (r: Row): Commute => ({
+  id: r.id,
+  userId: r.user_id,
+  motoId: r.moto_id,
+  name: r.name,
+  kmPerDay: r.km_per_day,
+  days: r.days ?? [],
+  remindAt: String(r.remind_at).slice(0, 5),
+  active: r.active,
+  startsOn: r.starts_on
+});
+const toCommuteLog = (r: Row): CommuteLog => ({
+  id: r.id,
+  commuteId: r.commute_id,
+  userId: r.user_id,
+  date: r.date,
+  done: r.done,
+  km: r.km
 });
 const toClub = (r: Row): Club => ({
   id: r.id,
@@ -43,6 +93,7 @@ const toClub = (r: Row): Club => ({
   foundedYear: r.founded_year,
   description: r.description,
   coverUrl: r.cover_url,
+  badgeColor: r.badge_color ?? null,
   inviteCode: r.invite_code,
   rules: { approveJoins: r.approve_joins, ridesMembersOnly: r.rides_members_only, familyLinks: r.family_links },
   planName: r.plan_name,
@@ -153,10 +204,116 @@ export class SupabaseApi implements RoleApi {
   async saveMoto(input: MotoInput) {
     const v = motoInput.parse(input);
     const userId = await this.uid();
-    const row = { user_id: userId, model: v.model, year: v.year, odometer_km: v.odometerKm, photo_url: v.photoUrl };
+    const row = {
+      user_id: userId,
+      model: v.model,
+      nickname: v.nickname,
+      style: v.style,
+      color: v.color,
+      year: v.year,
+      odometer_km: v.odometerKm,
+      photo_url: v.photoUrl,
+      plan: v.plan
+    };
     if (v.id) return toMoto(must(await this.client.from('motos').update(row).eq('id', v.id).select().single()));
     const count = must(await this.client.from('motos').select('id').eq('user_id', userId)).length;
     return toMoto(must(await this.client.from('motos').insert({ ...row, is_primary: count === 0 }).select().single()));
+  }
+  async setPrimaryMoto(motoId: string) {
+    must(await this.client.rpc('set_primary_moto', { p_moto: motoId }));
+  }
+  async deleteMoto(motoId: string) {
+    must(await this.client.rpc('delete_moto', { p_moto: motoId }));
+  }
+
+  // O odômetro da moto sobe sozinho por um gatilho no banco (moto_entries_odometer).
+  async listEntries() {
+    const userId = await this.uid();
+    return must(await this.client.from('moto_entries').select('*').eq('user_id', userId).order('date', { ascending: false })).map(toEntry);
+  }
+  async saveEntry(input: EntryInput) {
+    const v = entryInput.parse(input);
+    const userId = await this.uid();
+    const row = {
+      user_id: userId,
+      moto_id: v.motoId,
+      kind: v.kind,
+      date: v.date,
+      odometer_km: v.odometerKm,
+      cost_cents: v.costCents,
+      liters: v.kind === 'abastecimento' ? v.liters : null,
+      full_tank: v.kind === 'abastecimento' ? v.fullTank : false,
+      items: v.kind === 'manutencao' ? v.items : [],
+      note: v.note
+    };
+    const q = v.id ? this.client.from('moto_entries').update(row).eq('id', v.id) : this.client.from('moto_entries').insert(row);
+    return toEntry(must(await q.select().single()));
+  }
+  async deleteEntry(entryId: string) {
+    must(await this.client.from('moto_entries').delete().eq('id', entryId));
+  }
+  async listDocs() {
+    const userId = await this.uid();
+    return must(await this.client.from('moto_docs').select('*').eq('user_id', userId).order('due_date')).map(toDoc);
+  }
+  async saveDoc(input: DocInput) {
+    const v = docInput.parse(input);
+    const userId = await this.uid();
+    const row = {
+      user_id: userId,
+      moto_id: v.kind === 'cnh' ? null : v.motoId,
+      kind: v.kind,
+      title: v.kind === 'outro' ? v.title : null,
+      due_date: v.dueDate,
+      note: v.note
+    };
+    const q = v.id ? this.client.from('moto_docs').update(row).eq('id', v.id) : this.client.from('moto_docs').insert(row);
+    return toDoc(must(await q.select().single()));
+  }
+  async deleteDoc(docId: string) {
+    must(await this.client.from('moto_docs').delete().eq('id', docId));
+  }
+
+  // Trajetos fixos: privados e fora de qualquer ranking (não geram km_credits).
+  async listCommutes() {
+    const userId = await this.uid();
+    return must(await this.client.from('commutes').select('*').eq('user_id', userId).order('created_at')).map(toCommute);
+  }
+  async saveCommute(input: CommuteInput) {
+    const v = commuteInput.parse(input);
+    const userId = await this.uid();
+    const row = {
+      user_id: userId,
+      moto_id: v.motoId,
+      name: v.name,
+      km_per_day: v.kmPerDay,
+      days: [...new Set(v.days)].sort(),
+      remind_at: v.remindAt,
+      active: v.active,
+      // O lembrete por push sai na hora local de quem cadastrou.
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
+    };
+    const q = v.id ? this.client.from('commutes').update(row).eq('id', v.id) : this.client.from('commutes').insert(row);
+    return toCommute(must(await q.select().single()));
+  }
+  async deleteCommute(commuteId: string) {
+    must(await this.client.from('commutes').delete().eq('id', commuteId));
+  }
+  async listCommuteLogs() {
+    const userId = await this.uid();
+    return must(await this.client.from('commute_logs').select('*').eq('user_id', userId).order('date', { ascending: false }).limit(400)).map(toCommuteLog);
+  }
+  // A função no banco grava a resposta e acerta o odômetro na mesma transação.
+  async answerCommute(commuteId: string, date: string, done: boolean) {
+    return toCommuteLog(must(await this.client.rpc('answer_commute', { p_commute: commuteId, p_date: date, p_done: done }).single()));
+  }
+
+  async savePushSubscription(sub: PushSubscriptionInput) {
+    const userId = await this.uid();
+    must(await this.client.from('push_subscriptions').upsert({ user_id: userId, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth }, { onConflict: 'endpoint' }));
+  }
+  async deletePushSubscription(endpoint: string) {
+    must(await this.client.from('push_subscriptions').delete().eq('endpoint', endpoint));
   }
 
   async myMemberships() {
@@ -204,6 +361,9 @@ export class SupabaseApi implements RoleApi {
   }
   async declineMember(clubId: string, userId: string) {
     must(await this.client.from('memberships').delete().eq('club_id', clubId).eq('user_id', userId).eq('status', 'pendente'));
+  }
+  async updateClubBadge(clubId: string, color: string | null) {
+    return toClub(must(await this.client.from('clubs').update({ badge_color: color }).eq('id', clubId).select().single()));
   }
   async updateRules(clubId: string, rules: ClubRules) {
     const r = must(

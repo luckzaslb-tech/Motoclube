@@ -45,7 +45,7 @@ export function PerfilEditar() {
     try {
       await api.updateProfile({ name, city: city.trim() || null, avatarUrl: avatar });
       if (model.trim()) {
-        await api.saveMoto({ id: moto?.id ?? null, model, year: year ? Number(year) : null, odometerKm: odo ? Number(odo.replace(/\D/g, '')) : null, photoUrl: motoPhoto });
+        await api.saveMoto({ id: moto?.id ?? null, model, nickname: moto?.nickname ?? null, style: moto?.style ?? null, color: moto?.color ?? null, plan: moto?.plan ?? null, year: year ? Number(year) : null, odometerKm: odo ? Number(odo.replace(/\D/g, '')) : null, photoUrl: motoPhoto });
       }
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['profile', me] }),

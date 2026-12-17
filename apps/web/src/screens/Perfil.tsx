@@ -1,12 +1,14 @@
-import { fmt, isFinished, memberStats, rideDistance, ranking, routeLabel } from '@role/core';
+import { fmt, isFinished, levelFor, memberStats, ranking } from '@role/core';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { RouteMap } from '../components/RouteMap';
-import { Avatar, Chevron, NavBar, Photo, Segmented, useToast } from '../components/ui';
+import { NextRideCard } from '../components/NextRideCard';
+import { Avatar, Chevron, NavBar, Photo, Segmented, Switch, useToast } from '../components/ui';
 import { useState } from 'react';
 import { api, appUrl, demo } from '../lib/api';
 import { useKmCredits, useMemberMap, useMotos, useRides, useRsvp } from '../lib/queries';
+import { disableReminders, enableReminders, notificationState } from '../lib/notify';
 import { shareOrCopy } from '../lib/share';
+import { TEXT_SIZES, useTextSize } from '../lib/textSize';
 import { useClub } from '../lib/session';
 
 export function Perfil() {
@@ -27,6 +29,7 @@ export function Perfil() {
   const rows = myRow && !top.some((r) => r.userId === me) ? [...top.slice(0, 4), myRow] : top;
   const next = (rides.data ?? []).find((r) => !isFinished(r, now));
   const garage = [...(motos.data ?? [])].sort((a, b) => Number(b.primary) - Number(a.primary));
+  const level = levelFor((credits.data ?? []).filter((c) => c.userId === me).reduce((s, c) => s + c.km, 0));
 
   return (
     <div className="page">
@@ -67,28 +70,23 @@ export function Perfil() {
         </div>
 
         <h2 className="caption">Garagem</h2>
-        {garage.length === 0 && (
-          <Link to="/perfil/editar" className="card inset row" style={{ height: 56 }}>
-            <Icon name="plus" size={18} color="var(--tint)" />
-            <span className="grow" style={{ color: 'var(--tint)', fontWeight: 600 }}>Adicionar sua moto</span>
-          </Link>
-        )}
-        {garage.map((m) => (
-          <div key={m.id} className="card inset" style={{ marginBottom: 8 }}>
-            {m.photoUrl && <Photo url={m.photoUrl} label={`Foto da ${m.model}`} position="50% 62%" style={{ height: 180 }} />}
-            <div style={{ padding: '12px 16px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span className="grow stack" style={{ gap: 2 }}>
-                <span style={{ fontSize: 17, fontWeight: 700 }}>{m.model}</span>
-                <span className="muted" style={{ fontSize: 14 }}>
-                  {[m.year, m.odometerKm != null && `${fmt.number(m.odometerKm)} km no odômetro`].filter(Boolean).join(' · ')}
-                </span>
+        <Link to="/garagem" className="card inset lift" style={{ display: 'block' }}>
+          {garage[0]?.photoUrl && <Photo url={garage[0].photoUrl} label={`Foto da ${garage[0].model}`} position="50% 62%" style={{ height: 150 }} />}
+          <span className="row" style={{ minHeight: 60 }}>
+            <span className="icon-tile" style={{ background: garage[0]?.color ?? 'var(--tint)' }}>
+              <Icon name="garagem" size={20} strokeWidth={2} />
+            </span>
+            <span className="grow stack" style={{ gap: 1 }}>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>{garage[0] ? garage[0].nickname ?? garage[0].model : 'Cadastrar sua moto'}</span>
+              <span className="row-sub">
+                {garage.length ? `Nível ${level.level} · ${level.title} · ${garage.length} ${garage.length === 1 ? 'moto' : 'motos'}` : 'Monte sua garagem e ganhe conquistas'}
               </span>
-              {m.primary && <span className="chip">Principal</span>}
-            </div>
-          </div>
-        ))}
+            </span>
+            <Chevron />
+          </span>
+        </Link>
 
-        {next && <NextRide ride={next} me={me} clubId={clubId} memberCount={members.length} onCopied={() => toast.show('Link da família copiado')} familyOn={club.club.rules.familyLinks && next.familyLinkEnabled} />}
+        {next && <NextRide ride={next} me={me} clubId={clubId} onCopied={() => toast.show('Link da família copiado')} familyOn={club.club.rules.familyLinks && next.familyLinkEnabled} />}
 
         <h2 className="caption">Ranking do clube · {period === 'mes' ? fmt.monthName(now.getMonth()) : now.getFullYear()}</h2>
         <div style={{ margin: '0 16px 10px' }}>
@@ -112,6 +110,8 @@ export function Perfil() {
         </div>
         <p className="footnote">Quilômetros dos rolês do clube em que você foi, contados quando o rolê termina.</p>
 
+        <Ajustes />
+
         <div className="card inset r16" style={{ marginTop: 28 }}>
           <button className="row" onClick={() => api.signOut()} style={{ color: 'var(--red)' }}>
             <Icon name="logout" size={20} />
@@ -129,47 +129,80 @@ export function Perfil() {
   );
 }
 
-function NextRide({ ride, me, clubId, memberCount, onCopied, familyOn }: { ride: NonNullable<ReturnType<typeof useRides>['data']>[number]; me: string; clubId: string; memberCount: number; onCopied: () => void; familyOn: boolean }) {
+function NextRide({ ride, me, clubId, onCopied, familyOn }: { ride: NonNullable<ReturnType<typeof useRides>['data']>[number]; me: string; clubId: string; onCopied: () => void; familyOn: boolean }) {
   const rsvp = useRsvp(ride.id, clubId);
   const mine = rsvp.isPending ? rsvp.variables : ride.rsvps.find((r) => r.userId === me)?.status;
   const confirmed = mine === 'vou';
-  const going = ride.rsvps.filter((r) => r.status === 'vou' && r.userId !== me).length + (confirmed ? 1 : 0);
   return (
     <>
       <h2 className="caption">Próximo rolê</h2>
+      <div className="inset">
+        <NextRideCard
+          ride={ride}
+          clubId={clubId}
+          footer={
+            <>
+              <button key={String(confirmed)} className={`btn ${confirmed ? 'fill tinted pop' : ''}`} onClick={() => rsvp.mutate(confirmed ? 'talvez' : 'vou')}>
+                {confirmed && <Icon name="check" size={18} />}
+                {confirmed ? 'Presença confirmada' : 'Confirmar presença'}
+              </button>
+              {familyOn && (
+                <button
+                  className="link-btn tap"
+                  style={{ height: 40 }}
+                  onClick={async () => {
+                    const token = await api.familyLink(ride.id);
+                    const r = await shareOrCopy({ title: `Meu rolê ${ride.title}`, text: `Acompanhe meu rolê ${ride.title}.`, url: appUrl(`/familia/${token}`) });
+                    if (r === 'copied') onCopied();
+                  }}
+                >
+                  Enviar link para a família
+                </button>
+              )}
+            </>
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+/** Ajustes do aparelho: tamanho do texto e lembretes. */
+function Ajustes() {
+  const [size, setSize] = useTextSize();
+  const [notif, setNotif] = useState(notificationState);
+  const [busy, setBusy] = useState(false);
+  const on = notif === 'granted';
+  const toggle = async (v: boolean) => {
+    setBusy(true);
+    try {
+      if (v) setNotif(await enableReminders());
+      else await disableReminders();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h2 className="caption">Ajustes</h2>
       <div className="card inset">
-        <Link className="row" to={`/roles/${ride.id}`} style={{ display: 'block', padding: 0 }}>
-          <RouteMap stops={ride.stops} label={`Mapa da rota ${routeLabel(ride)}`} />
-          <span style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span className="grow stack" style={{ gap: 2 }}>
-              <span style={{ fontSize: 17, fontWeight: 700 }}>{ride.title}</span>
-              <span className="muted" style={{ fontSize: 15 }}>
-                {fmt.dayLabel(ride.startsAt)} · {fmt.time(ride.startsAt)} · {fmt.km(rideDistance(ride))}
-              </span>
-            </span>
-            <Chevron />
-          </span>
-        </Link>
-        <div className="stack gap-10" style={{ padding: '0 16px 16px' }}>
-          <span className="muted" style={{ fontSize: 13 }}>{going} confirmados de {memberCount} membros</span>
-          <button key={String(confirmed)} className={`btn ${confirmed ? 'fill tinted pop' : ''}`} onClick={() => rsvp.mutate(confirmed ? 'talvez' : 'vou')}>
-            {confirmed && <Icon name="check" size={18} />}
-            {confirmed ? 'Presença confirmada' : 'Confirmar presença'}
-          </button>
-          {familyOn && (
-            <button
-              className="link-btn tap"
-              style={{ height: 40 }}
-              onClick={async () => {
-                const token = await api.familyLink(ride.id);
-                const r = await shareOrCopy({ title: `Meu rolê ${ride.title}`, text: `Acompanhe meu rolê ${ride.title}.`, url: appUrl(`/familia/${token}`) });
-                if (r === 'copied') onCopied();
-              }}
-            >
-              Enviar link para a família
-            </button>
-          )}
+        <div className="row" style={{ minHeight: 60, gap: 12 }}>
+          <span className="icon-tile" style={{ background: '#636366' }}><Icon name="text" size={18} strokeWidth={2} /></span>
+          <span className="grow row-title">Tamanho do texto</span>
         </div>
+        <div style={{ padding: '0 16px 14px' }}>
+          <Segmented label="Tamanho do texto" value={size} onChange={setSize} options={TEXT_SIZES} />
+        </div>
+        {notif !== 'unsupported' && (
+          <div className="row" style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
+            <span className="icon-tile" style={{ background: '#475569' }}><Icon name="road" size={17} strokeWidth={2} /></span>
+            <label htmlFor="notif-trajeto" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Lembrete do trajeto</span>
+              <span className="row-sub">{notif === 'denied' ? 'Bloqueado nos ajustes do celular' : 'Pergunta no fim do dia se você rodou'}</span>
+            </label>
+            {notif === 'denied' ? null : <Switch id="notif-trajeto" checked={on} onChange={(v) => void toggle(v)} disabled={busy} />}
+          </div>
+        )}
       </div>
     </>
   );

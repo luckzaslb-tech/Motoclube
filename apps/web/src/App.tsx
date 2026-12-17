@@ -4,12 +4,14 @@ import { Loading, TabBar } from './components/ui';
 import { useSession } from './lib/session';
 import { Aguardando } from './screens/Aguardando';
 import { Clube } from './screens/Clube';
+import { Conquistas } from './screens/Conquistas';
 import { Convite } from './screens/Convite';
 import { CriarRole } from './screens/CriarRole';
 import { DetalheRole } from './screens/DetalheRole';
 import { Entrada } from './screens/Entrada';
 import { Familia } from './screens/Familia';
 import { Feed } from './screens/Feed';
+import { Garagem } from './screens/Garagem';
 import { Login } from './screens/Login';
 import { Membros } from './screens/Membros';
 import { Painel } from './screens/Painel';
@@ -70,9 +72,11 @@ export function App() {
               <Route path="/clube" element={<Clube />} />
               <Route path="/roles" element={<Roles />} />
               <Route path="/feed" element={<Feed />} />
+              <Route path="/garagem" element={<Garagem />} />
               <Route path="/perfil" element={<Perfil />} />
             </Route>
             <Route path="/clube/membros" element={<Membros />} />
+            <Route path="/garagem/conquistas" element={<Conquistas />} />
             <Route path="/roles/novo" element={<CriarRole />} />
             <Route path="/roles/:id" element={<DetalheRole />} />
             <Route path="/painel" element={<Painel />} />

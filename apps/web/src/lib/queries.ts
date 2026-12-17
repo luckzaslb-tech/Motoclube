@@ -1,5 +1,6 @@
-import type { Member, RsvpStatus } from '@role/core';
+import { careAlerts, pendingCommutes, type Member, type RsvpStatus } from '@role/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api } from './api';
 
 export const useMembers = (clubId: string, status: 'ativo' | 'pendente' = 'ativo') =>
@@ -24,6 +25,58 @@ export const useKmCredits = (clubId: string) =>
 export const useProfile = (userId: string) => useQuery({ queryKey: ['profile', userId], queryFn: () => api.getProfile(userId) });
 
 export const useMotos = (userId: string) => useQuery({ queryKey: ['motos', userId], queryFn: () => api.listMotos(userId) });
+
+/** Diário e documentos são sempre do próprio piloto; a chave leva o id para trocar de conta no demo. */
+export const useEntries = (me: string) => useQuery({ queryKey: ['entries', me], queryFn: () => api.listEntries() });
+export const useDocs = (me: string) => useQuery({ queryKey: ['docs', me], queryFn: () => api.listDocs() });
+
+/** Quantas coisas da garagem pedem atenção. Vai como bolinha na aba. */
+export const useCommutes = (me: string) => useQuery({ queryKey: ['commutes', me], queryFn: () => api.listCommutes() });
+export const useCommuteLogs = (me: string) => useQuery({ queryKey: ['commuteLogs', me], queryFn: () => api.listCommuteLogs() });
+
+/** Dias de trajeto fixo esperando "fez ou não fez". Recalcula a cada minuto, por causa da hora do lembrete. */
+export const usePendingCommutes = (me: string) => {
+  const commutes = useCommutes(me);
+  const logs = useCommuteLogs(me);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return pendingCommutes(commutes.data ?? [], logs.data ?? [], now);
+};
+
+/** Responder um dia de trajeto: atualiza respostas e o odômetro das motos. */
+export const useAnswerCommute = (me: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { commuteId: string; date: string; done: boolean }) => api.answerCommute(v.commuteId, v.date, v.done),
+    onSettled: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: ['commuteLogs', me] }), qc.invalidateQueries({ queryKey: ['motos', me] })])
+  });
+};
+
+export const useCareAlerts = (me: string) => {
+  const motos = useMotos(me);
+  const entries = useEntries(me);
+  const docs = useDocs(me);
+  const pending = usePendingCommutes(me);
+  return careAlerts(motos.data ?? [], entries.data ?? [], docs.data ?? []) + pending.length;
+};
+
+/** Depois de mexer na garagem: motos (odômetro), diário, documentos e membros (moto principal). */
+export const useRefreshGarage = (me: string, clubId?: string) => {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['motos', me] }),
+      qc.invalidateQueries({ queryKey: ['entries', me] }),
+      qc.invalidateQueries({ queryKey: ['docs', me] }),
+      qc.invalidateQueries({ queryKey: ['commutes', me] }),
+      qc.invalidateQueries({ queryKey: ['commuteLogs', me] }),
+      clubId ? qc.invalidateQueries({ queryKey: ['members', clubId] }) : Promise.resolve()
+    ]);
+};
 
 export const useRsvp = (rideId: string, clubId: string) => {
   const qc = useQueryClient();

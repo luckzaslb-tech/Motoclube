@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -28,6 +29,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         navigateFallback: '/index.html',
+        // Push do servidor (lembrete do trajeto) e clique na notificação.
+        importScripts: ['push-sw.js'],
         runtimeCaching: [
           {
             // Fotos do Supabase Storage: guarda as já vistas para abrir offline.
@@ -39,5 +42,6 @@ export default defineConfig({
       }
     })
   ],
-  server: { host: true }
+  server: { host: true },
+  test: { environment: 'jsdom' }
 });

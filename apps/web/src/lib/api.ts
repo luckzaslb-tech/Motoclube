@@ -34,4 +34,17 @@ export const api: RoleApi =
 
 export const demo = api instanceof DemoApi ? api : null;
 
+// Só no demo: um link com ?demo=rafael (ou marcos, juliana) já entra como essa
+// pessoa e abre a tela do link, sem passar por "Entrar". Ex.: /garagem?demo=rafael
+if (demo) {
+  const params = new URLSearchParams(window.location.search);
+  const who = params.get('demo');
+  if (who && ['rafael', 'marcos', 'juliana'].includes(who)) {
+    demo.signInAs(who);
+    params.delete('demo');
+    const rest = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+  }
+}
+
 export const appUrl = (path: string) => new URL(path, window.location.origin).toString();
