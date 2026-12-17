@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { QrScanner, canScanQr } from '../components/QrScanner';
-import { Avatar, BackLink, CalBadge, Chevron, ErrorNote, Faces, Loading, NavBar, Photo, Sheet } from '../components/ui';
+import { Avatar, BackLink, CalBadge, Chevron, ErrorNote, Faces, Skeleton, NavBar, Photo, Sheet } from '../components/ui';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 
@@ -71,7 +71,7 @@ export function Convite() {
     <div className="page no-tabs" style={{ paddingBottom: 170, minHeight: '100dvh' }}>
       <NavBar solid left={<BackLink to="/boas-vindas" label="Voltar" />} />
 
-      {code && preview.isLoading && <Loading />}
+      {code && preview.isLoading && <Skeleton inset rows={2} />}
       {code && preview.isFetched && !p && (
         <div className="empty">
           <strong>Convite não encontrado</strong>
@@ -98,7 +98,7 @@ export function Convite() {
                 Convite para o clube
               </span>
               <div style={{ position: 'absolute', left: 20, right: 20, bottom: 18, color: '#fff', display: 'flex', alignItems: 'flex-end', gap: 14 }}>
-                <span style={{ width: 56, height: 56, borderRadius: 16, background: '#fff', color: '#0B0B0C', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, fontWeight: 700, flexShrink: 0 }}>
+                <span style={{ width: 56, height: 56, borderRadius: 16, background: p.club.badgeColor ?? '#fff', color: p.club.badgeColor ? '#fff' : '#0B0B0C', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, fontWeight: 700, flexShrink: 0 }}>
                   {p.club.initials}
                 </span>
                 <div className="stack" style={{ gap: 3, minWidth: 0 }}>

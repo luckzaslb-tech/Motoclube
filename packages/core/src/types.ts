@@ -13,16 +13,96 @@ export interface Profile {
   avatarUrl: string | null;
 }
 
+export type MotoStyle = 'trail' | 'bigtrail' | 'naked' | 'esportiva' | 'custom' | 'touring' | 'scooter';
+
 export interface Moto {
   id: string;
   userId: string;
   model: string;
+  /** Apelido que o piloto dá para a moto ("Tigrona"). */
+  nickname: string | null;
+  style: MotoStyle | null;
+  /** Cor do cartão na garagem, "#RRGGBB". */
+  color: string | null;
   year: number | null;
   odometerKm: number | null;
   photoUrl: string | null;
   primary: boolean;
+  /** Intervalos de manutenção que o piloto ajustou. O que faltar usa o padrão. */
+  plan: MaintenancePlan | null;
 }
 
+export type MaintItem = 'oleo' | 'corrente' | 'relacao' | 'pneus' | 'freio' | 'revisao';
+export type MaintenancePlan = Partial<Record<MaintItem, { km: number | null; months: number | null }>>;
+
+export type EntryKind = 'abastecimento' | 'manutencao' | 'gasto';
+
+/** Um registro do diário da moto: abastecimento, manutenção ou outro gasto. */
+export interface MotoEntry {
+  id: string;
+  motoId: string;
+  userId: string;
+  kind: EntryKind;
+  /** YYYY-MM-DD */
+  date: string;
+  odometerKm: number | null;
+  /** Valor em centavos. */
+  costCents: number | null;
+  /** Abastecimento: litros e se completou o tanque (para calcular o consumo). */
+  liters: number | null;
+  fullTank: boolean;
+  /** Manutenção: o que foi feito. */
+  items: MaintItem[];
+  note: string | null;
+  createdAt: string;
+}
+
+export type DocKind = 'ipva' | 'licenciamento' | 'seguro' | 'cnh' | 'outro';
+
+/** Documento com vencimento. CNH é da pessoa (motoId null); os outros, da moto. */
+export interface MotoDoc {
+  id: string;
+  userId: string;
+  motoId: string | null;
+  kind: DocKind;
+  /** Nome livre quando kind = 'outro'. */
+  title: string | null;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  note: string | null;
+}
+
+/**
+ * Trajeto fixo do dia a dia (casa-trabalho, por exemplo). É privado e não
+ * entra em ranking, nível nem conquistas do clube: só soma no odômetro da
+ * moto quando a pessoa confirma que rodou.
+ */
+export interface Commute {
+  id: string;
+  userId: string;
+  motoId: string;
+  name: string;
+  /** Km rodados num dia de trajeto (ida e volta já somadas). */
+  kmPerDay: number;
+  /** Dias da semana: 0 = domingo … 6 = sábado. */
+  days: number[];
+  /** Hora do lembrete, HH:MM. */
+  remindAt: string;
+  active: boolean;
+  /** YYYY-MM-DD: dias antes disso não são cobrados. */
+  startsOn: string;
+}
+
+/** Resposta a um dia de trajeto. `km` guarda o que foi somado ao odômetro. */
+export interface CommuteLog {
+  id: string;
+  commuteId: string;
+  userId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  done: boolean;
+  km: number;
+}
 export interface ClubRules {
   /** Novos membros esperam um diretor aprovar. */
   approveJoins: boolean;
@@ -40,6 +120,8 @@ export interface Club {
   foundedYear: number | null;
   description: string | null;
   coverUrl: string | null;
+  /** Cor do escudo (#RRGGBB). null = cor padrão do app. */
+  badgeColor: string | null;
   inviteCode: string;
   rules: ClubRules;
   planName: string;
@@ -209,7 +291,7 @@ export interface FamilyView {
 
 /** Prévia pública do convite (quem ainda não é membro vê só isto). */
 export interface InvitePreview {
-  club: Pick<Club, 'id' | 'name' | 'initials' | 'city' | 'foundedYear' | 'description' | 'coverUrl'>;
+  club: Pick<Club, 'id' | 'name' | 'initials' | 'city' | 'foundedYear' | 'description' | 'coverUrl'> & { badgeColor?: string | null };
   memberCount: number;
   memberPreview: Array<{ firstName: string; avatarUrl: string | null }>;
   nextRide: { title: string; startsAt: string } | null;

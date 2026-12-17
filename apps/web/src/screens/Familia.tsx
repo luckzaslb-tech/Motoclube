@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { RouteMap } from '../components/RouteMap';
-import { Avatar, Faces, Loading } from '../components/ui';
+import { Avatar, Faces, Skeleton } from '../components/ui';
 import { api } from '../lib/api';
 
 export function Familia() {
@@ -23,7 +23,7 @@ export function Familia() {
         <span className="muted" style={{ fontSize: 13 }}>Página para a família</span>
       </div>
 
-      {q.isLoading && <Loading />}
+      {q.isLoading && <Skeleton inset rows={2} />}
       {q.isFetched && !v && <Gone title="Link não encontrado" text="Confira se o link está completo." />}
       {v?.state === 'expirado' && <Gone title={`O rolê ${v.ride.title} terminou`} text={`Este link parou de funcionar quando o rolê acabou. Para o próximo, ${v.rider.firstName} manda um link novo.`} />}
       {v && v.state !== 'expirado' && <Live v={v} refreshing={q.isFetching} refresh={() => q.refetch()} />}

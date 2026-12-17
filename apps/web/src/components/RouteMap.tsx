@@ -72,25 +72,25 @@ export function RouteMap({
         preserveAspectRatio="xMidYMid slice"
         style={{ display: 'block', width: '100%', height: height ?? 'auto', aspectRatio: height ? undefined : '358 / 150' }}
       >
-        <rect width="358" height="150" fill="#F2EFE9" />
-        <path d="M0 0 H84 C70 26 46 44 0 58 Z" fill="#DCEBD2" />
-        <path d="M250 150 C258 128 286 112 358 112 V150 Z" fill="#DCEBD2" />
-        <path d="M300 0 C312 22 336 30 358 26 V0 Z" fill="#B7D9F2" />
-        <path d="M150 150 C170 120 210 118 238 96 C262 78 300 70 358 60" stroke="#B7D9F2" strokeWidth="5" fill="none" strokeLinecap="round" />
-        <path d="M214 0 C204 30 224 52 208 84 C198 104 204 126 194 150" stroke="#E4DED3" strokeWidth="8" fill="none" />
-        <path d="M214 0 C204 30 224 52 208 84 C198 104 204 126 194 150" stroke="#FFFFFF" strokeWidth="5.5" fill="none" />
-        <path d="M0 104 C80 100 140 120 358 80" stroke="#E8C96B" strokeWidth="8" fill="none" />
-        <path d="M0 104 C80 100 140 120 358 80" stroke="#FBE7A6" strokeWidth="5.5" fill="none" />
-        <path d={ROUTE} stroke="#FFFFFF" strokeWidth="8.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <rect width="358" height="150" fill="var(--map-ground)" />
+        <path d="M0 0 H84 C70 26 46 44 0 58 Z" fill="var(--map-green)" />
+        <path d="M250 150 C258 128 286 112 358 112 V150 Z" fill="var(--map-green)" />
+        <path d="M300 0 C312 22 336 30 358 26 V0 Z" fill="var(--map-water)" />
+        <path d="M150 150 C170 120 210 118 238 96 C262 78 300 70 358 60" stroke="var(--map-water)" strokeWidth="5" fill="none" strokeLinecap="round" />
+        <path d="M214 0 C204 30 224 52 208 84 C198 104 204 126 194 150" stroke="var(--map-road-edge)" strokeWidth="8" fill="none" />
+        <path d="M214 0 C204 30 224 52 208 84 C198 104 204 126 194 150" stroke="var(--map-road)" strokeWidth="5.5" fill="none" />
+        <path d="M0 104 C80 100 140 120 358 80" stroke="var(--map-hwy-edge)" strokeWidth="8" fill="none" />
+        <path d="M0 104 C80 100 140 120 358 80" stroke="var(--map-hwy)" strokeWidth="5.5" fill="none" />
+        <path d={ROUTE} stroke="var(--map-road)" strokeWidth="8.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         <path d={ROUTE} stroke="var(--tint)" strokeWidth="4.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="322" cy="126" r="7" fill="#FFFFFF" stroke="var(--tint)" strokeWidth="3" />
+        <circle cx="322" cy="126" r="7" fill="var(--map-road)" stroke="var(--tint)" strokeWidth="3" />
         {mids.map((s, i) => {
           const [x, y] = pointAt(s.km / total);
-          return <circle key={i} cx={x} cy={y} r="5" fill="var(--tint)" stroke="#FFFFFF" strokeWidth="2" />;
+          return <circle key={i} cx={x} cy={y} r="5" fill="var(--tint)" stroke="var(--map-road)" strokeWidth="2" />;
         })}
-        <circle cx="52" cy="30" r="8" fill="var(--tint)" stroke="#FFFFFF" strokeWidth="2.5" />
+        <circle cx="52" cy="30" r="8" fill="var(--tint)" stroke="var(--map-road)" strokeWidth="2.5" />
         {start && (
-          <text x="310" y="144" fill="#5F5B54" fontSize="10.5" fontWeight="600" fontFamily="inherit" textAnchor="end">
+          <text x="310" y="144" fill="var(--map-label)" fontSize="10.5" fontWeight="600" fontFamily="inherit" textAnchor="end">
             {shortPlace(start.name)}
           </text>
         )}
@@ -102,7 +102,7 @@ export function RouteMap({
               </clipPath>
             </defs>
             <circle className="pulse" cx={m[0]} cy={m[1]} r="13" fill="var(--tint)" opacity="0.35" style={{ transformOrigin: `${m[0]}px ${m[1]}px`, transformBox: 'view-box' }} />
-            <circle cx={m[0]} cy={m[1]} r="12" fill="#FFFFFF" />
+            <circle cx={m[0]} cy={m[1]} r="12" fill="var(--map-road)" />
             {marker?.avatar ? (
               <image href={marker.avatar} x={m[0] - 10.5} y={m[1] - 10.5} width="21" height="21" preserveAspectRatio="xMidYMid slice" clipPath="url(#route-marker-clip)" />
             ) : (
@@ -111,7 +111,7 @@ export function RouteMap({
           </g>
         )}
         {end && (
-          <text x="66" y="22" fill="#5F5B54" fontSize="10.5" fontWeight="600" fontFamily="inherit">
+          <text x="66" y="22" fill="var(--map-label)" fontSize="10.5" fontWeight="600" fontFamily="inherit">
             {shortPlace(end.name)}
           </text>
         )}

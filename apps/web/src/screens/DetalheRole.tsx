@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { RouteMap } from '../components/RouteMap';
 import { Timeline } from '../components/Timeline';
-import { Avatar, ErrorNote, Faces, Loading, NavBar, Photo, Sheet, Switch, useToast } from '../components/ui';
+import { Avatar, ErrorNote, Faces, NavBar, Photo, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { api, appUrl } from '../lib/api';
 import { useMemberMap, useRide, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
@@ -64,7 +64,7 @@ export function DetalheRole() {
   const [reason, setReason] = useState('');
   const [undoing, setUndoing] = useState<string | null>(null);
 
-  if (ride.isLoading) return <Loading />;
+  if (ride.isLoading) return <div className="page no-tabs" style={{ paddingTop: 0 }}><span className="skel" style={{ height: 380, borderRadius: 0 }} /><div style={{ marginTop: 16 }}><Skeleton inset hero={false} rows={4} /></div></div>;
   const r = ride.data;
   if (!r) {
     return (
@@ -281,7 +281,7 @@ export function DetalheRole() {
 
         {!finished && !cancelled && <Navigate ride={r} me={me} />}
 
-        {!finished && (
+        {!finished && (r.checkinsEnabled || familyOn) && (
           <section aria-label="Durante o rolê" className="card r18">
             <h2 className="caption" style={{ margin: 0, padding: '16px 16px 6px' }}>Durante o rolê</h2>
             {r.checkinsEnabled && (
@@ -307,16 +307,6 @@ export function DetalheRole() {
                 <span style={{ fontSize: 15, color: 'var(--tint)' }}>Enviar</span>
               </button>
             )}
-            <div className="row" style={{ minHeight: 56, opacity: 0.55 }}>
-              <span className="icon-tile" style={{ background: 'var(--tint)' }}>
-                <Icon name="navigate" size={16} />
-              </span>
-              <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
-                <span className="row-title">Localização a cada 20 min</span>
-                <span className="row-sub">Chega com o app para celular</span>
-              </span>
-              <span className="chip">Em breve</span>
-            </div>
           </section>
         )}
 

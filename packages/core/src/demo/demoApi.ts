@@ -1,10 +1,10 @@
-import type { JoinResult, RideWithRsvps, RoleApi, Session } from '../api';
+import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { firstName, initials } from '../format';
 import { isFinished, kmCredits as computeCredits, rideWindow } from '../rides';
 import { cashSummary as computeCash } from '../finance';
-import { cashEntryInput, duesSettingsInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { CashEntryInput, DuesSettingsInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
 import type { CashEntry, Checkin, Club, ClubRules, Member, Membership, Post, Ride, RsvpStatus } from '../types';
 import { buildSeed, DEMO_VERSION, type DemoDb } from './seed';
 
@@ -147,25 +147,153 @@ export class DemoApi implements RoleApi {
     const v = motoInput.parse(input);
     const me = this.me();
     let moto = v.id ? this.db.motos.find((m) => m.id === v.id && m.userId === me) : undefined;
+    const fields = { model: v.model, nickname: v.nickname, style: v.style, color: v.color, year: v.year, odometerKm: v.odometerKm, photoUrl: v.photoUrl, plan: v.plan };
     if (!moto) {
-      moto = { id: uid(), userId: me, model: v.model, year: v.year, odometerKm: v.odometerKm, photoUrl: v.photoUrl, primary: !this.db.motos.some((m) => m.userId === me) };
+      moto = { id: uid(), userId: me, ...fields, primary: !this.db.motos.some((m) => m.userId === me) };
       this.db.motos.push(moto);
     } else {
-      Object.assign(moto, { model: v.model, year: v.year, odometerKm: v.odometerKm, photoUrl: v.photoUrl });
+      Object.assign(moto, fields);
     }
     this.save();
     return { ...moto };
   }
-
-  async deleteMoto(motoId: string) {
+  async setPrimaryMoto(motoId: string) {
     const me = this.me();
-    const gone = this.db.motos.find((m) => m.id === motoId && m.userId === me);
-    if (!gone) return;
-    this.db.motos = this.db.motos.filter((m) => m !== gone);
-    const next = this.db.motos.find((m) => m.userId === me);
-    if (gone.primary && next) next.primary = true;
+    if (!this.db.motos.some((m) => m.id === motoId && m.userId === me)) throw new DemoError('Moto não encontrada.');
+    for (const m of this.db.motos) if (m.userId === me) m.primary = m.id === motoId;
     this.save();
   }
+  async deleteMoto(motoId: string) {
+    const me = this.me();
+    const moto = this.db.motos.find((m) => m.id === motoId && m.userId === me);
+    if (!moto) throw new DemoError('Moto não encontrada.');
+    this.db.motos = this.db.motos.filter((m) => m !== moto);
+    this.db.entries = this.db.entries.filter((e) => e.motoId !== motoId);
+    this.db.docs = this.db.docs.filter((d) => d.motoId !== motoId);
+    const gone = new Set(this.db.commutes.filter((c) => c.motoId === motoId).map((c) => c.id));
+    this.db.commutes = this.db.commutes.filter((c) => !gone.has(c.id));
+    this.db.commuteLogs = this.db.commuteLogs.filter((l) => !gone.has(l.commuteId));
+    const rest = this.db.motos.filter((m) => m.userId === me);
+    if (moto.primary && rest[0] && !rest.some((m) => m.primary)) rest[0].primary = true;
+    this.save();
+  }
+
+  async listEntries() {
+    const me = this.me();
+    return this.db.entries.filter((e) => e.userId === me).map((e) => ({ ...e, items: [...e.items] }));
+  }
+  async saveEntry(input: EntryInput) {
+    const v = entryInput.parse(input);
+    const me = this.me();
+    const moto = this.db.motos.find((m) => m.id === v.motoId && m.userId === me);
+    if (!moto) throw new DemoError('Moto não encontrada.');
+    const fields = {
+      motoId: v.motoId,
+      kind: v.kind,
+      date: v.date,
+      odometerKm: v.odometerKm,
+      costCents: v.costCents,
+      liters: v.kind === 'abastecimento' ? v.liters : null,
+      fullTank: v.kind === 'abastecimento' ? v.fullTank : false,
+      items: v.kind === 'manutencao' ? v.items : [],
+      note: v.note
+    };
+    let entry = v.id ? this.db.entries.find((e) => e.id === v.id && e.userId === me) : undefined;
+    if (!entry) {
+      entry = { id: uid(), userId: me, createdAt: this.now().toISOString(), ...fields };
+      this.db.entries.push(entry);
+    } else {
+      Object.assign(entry, fields);
+    }
+    if (v.odometerKm != null && (moto.odometerKm == null || v.odometerKm > moto.odometerKm)) moto.odometerKm = v.odometerKm;
+    this.save();
+    return { ...entry, items: [...entry.items] };
+  }
+  async deleteEntry(entryId: string) {
+    const me = this.me();
+    this.db.entries = this.db.entries.filter((e) => !(e.id === entryId && e.userId === me));
+    this.save();
+  }
+  async listDocs() {
+    const me = this.me();
+    return this.db.docs.filter((d) => d.userId === me).map((d) => ({ ...d }));
+  }
+  async saveDoc(input: DocInput) {
+    const v = docInput.parse(input);
+    const me = this.me();
+    if (v.motoId && !this.db.motos.some((m) => m.id === v.motoId && m.userId === me)) throw new DemoError('Moto não encontrada.');
+    const fields = { motoId: v.kind === 'cnh' ? null : v.motoId, kind: v.kind, title: v.kind === 'outro' ? v.title : null, dueDate: v.dueDate, note: v.note };
+    let doc = v.id ? this.db.docs.find((d) => d.id === v.id && d.userId === me) : undefined;
+    if (!doc) {
+      doc = { id: uid(), userId: me, ...fields };
+      this.db.docs.push(doc);
+    } else {
+      Object.assign(doc, fields);
+    }
+    this.save();
+    return { ...doc };
+  }
+  async deleteDoc(docId: string) {
+    const me = this.me();
+    this.db.docs = this.db.docs.filter((d) => !(d.id === docId && d.userId === me));
+    this.save();
+  }
+
+  async listCommutes() {
+    const me = this.me();
+    return this.db.commutes.filter((c) => c.userId === me).map((c) => ({ ...c, days: [...c.days] }));
+  }
+  async saveCommute(input: CommuteInput) {
+    const v = commuteInput.parse(input);
+    const me = this.me();
+    if (!this.db.motos.some((m) => m.id === v.motoId && m.userId === me)) throw new DemoError('Moto não encontrada.');
+    const fields = { motoId: v.motoId, name: v.name, kmPerDay: v.kmPerDay, days: [...new Set(v.days)].sort(), remindAt: v.remindAt, active: v.active };
+    let c = v.id ? this.db.commutes.find((x) => x.id === v.id && x.userId === me) : undefined;
+    if (!c) {
+      const t = this.now();
+      const startsOn = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      c = { id: uid(), userId: me, startsOn, ...fields };
+      this.db.commutes.push(c);
+    } else {
+      Object.assign(c, fields);
+    }
+    this.save();
+    return { ...c, days: [...c.days] };
+  }
+  async deleteCommute(commuteId: string) {
+    const me = this.me();
+    this.db.commutes = this.db.commutes.filter((c) => !(c.id === commuteId && c.userId === me));
+    this.db.commuteLogs = this.db.commuteLogs.filter((l) => l.commuteId !== commuteId);
+    this.save();
+  }
+  async listCommuteLogs() {
+    const me = this.me();
+    return this.db.commuteLogs.filter((l) => l.userId === me).map((l) => ({ ...l }));
+  }
+  async answerCommute(commuteId: string, date: string, done: boolean) {
+    const me = this.me();
+    const c = this.db.commutes.find((x) => x.id === commuteId && x.userId === me);
+    if (!c) throw new DemoError('Trajeto não encontrado.');
+    const moto = this.db.motos.find((m) => m.id === c.motoId && m.userId === me);
+    let log = this.db.commuteLogs.find((l) => l.commuteId === commuteId && l.date === date);
+    // Tira o que a resposta anterior tinha somado e soma o da nova.
+    const before = log?.km ?? 0;
+    const km = done ? c.kmPerDay : 0;
+    if (moto && moto.odometerKm != null) moto.odometerKm = Math.max(0, moto.odometerKm - before + km);
+    if (!log) {
+      log = { id: uid(), commuteId, userId: me, date, done, km };
+      this.db.commuteLogs.push(log);
+    } else {
+      Object.assign(log, { done, km });
+    }
+    this.save();
+    return { ...log };
+  }
+
+  // No demo não há servidor para mandar push; o lembrete fica no app.
+  async savePushSubscription(_sub: PushSubscriptionInput) {}
+  async deletePushSubscription(_endpoint: string) {}
+
   async deleteAccount() {
     const me = this.me();
     for (const m of this.db.memberships.filter((x) => x.userId === me && x.role === 'presidente')) {
@@ -216,10 +344,15 @@ export class DemoApi implements RoleApi {
     if (!me) return [];
     return this.db.memberships
       .filter((m) => m.userId === me)
-      .map((m) => ({ ...m, club: this.club(m.clubId) }));
+      // Cópia: o objeto guardado muda no lugar, e a tela precisa ver um novo para atualizar.
+      .map((m) => {
+        const c = this.club(m.clubId);
+        return { ...m, club: { ...c, rules: { ...c.rules } } };
+      });
   }
   async getClub(clubId: string) {
-    return this.db.clubs.find((c) => c.id === clubId) ?? null;
+    const c = this.db.clubs.find((x) => x.id === clubId);
+    return c ? { ...c, rules: { ...c.rules } } : null;
   }
   async invitePreview(code: string) {
     const club = this.db.clubs.find((c) => c.inviteCode === code.trim().toUpperCase());
@@ -236,7 +369,7 @@ export class DemoApi implements RoleApi {
     const president = active.find((m) => m.role === 'presidente');
     const inviter = president ? this.db.profiles.find((p) => p.id === president.userId) : undefined;
     return {
-      club: { id: club.id, name: club.name, initials: club.initials, city: club.city, foundedYear: club.foundedYear, description: club.description, coverUrl: club.coverUrl },
+      club: { id: club.id, name: club.name, initials: club.initials, city: club.city, foundedYear: club.foundedYear, description: club.description, coverUrl: club.coverUrl, badgeColor: club.badgeColor },
       memberCount: active.length,
       memberPreview: profiles.slice(2, 6).map((p) => ({ firstName: firstName(p.name), avatarUrl: p.avatarUrl })),
       nextRide: next ? { title: next.title, startsAt: next.startsAt } : null,
@@ -267,6 +400,7 @@ export class DemoApi implements RoleApi {
       foundedYear: this.now().getFullYear(),
       description: null,
       coverUrl: null,
+      badgeColor: null,
       inviteCode: code,
       rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
       planName: 'Clube · até 50 membros',
@@ -430,6 +564,15 @@ export class DemoApi implements RoleApi {
     this.requireDirector(clubId);
     const c = this.club(clubId);
     c.rules = { ...rules };
+    this.save();
+    return { ...c };
+  }
+
+  async updateClubBadge(clubId: string, color: string | null) {
+    this.requireDirector(clubId);
+    if (color != null && !/^#[0-9a-fA-F]{6}$/.test(color)) throw new DemoError('Cor inválida.');
+    const c = this.club(clubId);
+    c.badgeColor = color;
     this.save();
     return { ...c };
   }

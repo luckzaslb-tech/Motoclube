@@ -33,7 +33,16 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
 ## Ligar no Supabase
 
 1. Crie um projeto em supabase.com com a conta que vai ser dona do app.
-2. No **SQL Editor**, rode os arquivos de `supabase/migrations/` inteiros, um de cada vez, na ordem do nome: `20261215000000_init.sql` (tabelas, regras de acesso, funções e o bucket de fotos `photos`) depois `20261216000000_editar_cancelar.sql` (coordenadas das paradas, editar e cancelar rolê) `20261217000000_membros_e_correcoes.sql` (cargos, tirar e sair do clube, apagar conta, editar e apagar post e comentário, desfazer check-in) e `20261218000000_mensalidade_caixa.sql` (mensalidade e caixa do clube). Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
+2. No **SQL Editor**, rode os arquivos de `supabase/migrations/` inteiros, um de cada vez, na ordem do nome:
+   - `20261215000000_init.sql`: tabelas, regras de acesso (RLS), funções e o bucket de fotos `photos`;
+   - `20261216000000_editar_cancelar.sql`: coordenadas das paradas, editar e cancelar rolê;
+   - `20261216050000_garage.sql`: garagem (apelido, cor, plano de manutenção, diário e documentos da moto);
+   - `20261216100000_commutes.sql`: trajeto fixo;
+   - `20261216200000_push_and_badge.sql`: push do lembrete e cor do escudo do clube;
+   - `20261217000000_membros_e_correcoes.sql`: cargos, tirar e sair do clube, apagar conta, editar e apagar post e comentário, desfazer check-in;
+   - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube.
+
+   Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:
    - **Email**: deixe ligado, com "magic link".
    - **Google**: ligue e cole o Client ID e o Secret de um OAuth Client do Google Cloud (tipo "Web application"). No Google, a URL de redirecionamento autorizada é `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
@@ -45,6 +54,21 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
    ```
 6. `pnpm dev`. Com as duas variáveis preenchidas, o app usa o Supabase e o modo demo some.
 
+### Lembrete do trajeto com o app fechado (push)
+
+Sem isto o lembrete do trajeto fixo só aparece com o app aberto ou em segundo plano (e a pergunta sempre espera na Garagem).
+
+1. Gere as chaves VAPID: `npx web-push generate-vapid-keys`.
+2. Coloque a chave pública em `apps/web/.env.local` (e na hospedagem):
+   ```
+   VITE_VAPID_PUBLIC_KEY=...
+   ```
+3. Guarde os segredos da função e publique-a:
+   ```
+   supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:voce@seudominio
+   supabase functions deploy commute-reminders --no-verify-jwt
+   ```
+4. Ligue as extensões **pg_cron** e **pg_net** (Database → Extensions), guarde no **Vault** os segredos `project_url` (https://SEU-PROJETO.supabase.co) e `service_role_key`, e rode o `cron.schedule` que está comentado no fim de `20261216200000_push_and_badge.sql`. A função roda a cada 10 minutos e só avisa uma vez por dia por trajeto.
 O primeiro usuário cria o clube em "Criar o clube" e vira presidente. Os outros entram pelo link ou QR do convite.
 
 ### Publicar

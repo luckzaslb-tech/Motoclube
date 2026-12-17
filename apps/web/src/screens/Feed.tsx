@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { ActionSheet, ConfirmSheet, TextSheet } from '../components/Sheets';
-import { Avatar, Chevron, ErrorNote, Loading, NavBar, Photo, Sheet } from '../components/ui';
+import { Avatar, Chevron, ErrorNote, NavBar, Photo, Sheet, Skeleton } from '../components/ui';
 import { api, appUrl } from '../lib/api';
 import { useMemberMap, usePosts, useRides, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
@@ -40,7 +40,7 @@ export function Feed() {
       <h1 className="large-title">Feed</h1>
       <p className="large-sub" style={{ marginBottom: 14 }}>{club.club.name}</p>
 
-      {posts.isLoading && <Loading />}
+      {posts.isLoading && <Skeleton inset rows={2} />}
       <div className="enter stack gap-16">
         {next && <NextRideStrip ride={next} me={me} clubId={clubId} map={map} />}
         {list.map((p) => (

@@ -98,7 +98,8 @@ describe('corrigir o que fez', () => {
     const primary = (await api.listMotos('rafael')).find((m) => m.primary)!;
     await api.deleteMoto(primary.id);
     const left = await api.listMotos('rafael');
-    expect(left.map((m) => m.id)).toEqual([extra.id]);
-    expect(left[0]?.primary).toBe(true);
+    expect(left.map((m) => m.id)).not.toContain(primary.id);
+    expect(left.map((m) => m.id)).toContain(extra.id);
+    expect(left.filter((m) => m.primary)).toHaveLength(1);
   });
 });

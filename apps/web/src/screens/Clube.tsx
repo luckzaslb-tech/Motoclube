@@ -1,9 +1,11 @@
-import { brl, duesState, fmt, isFinished, midStops, monthKey, monthLabel, rideDistance, routeLabel } from '@role/core';
+import { brl, duesState, fmt, isFinished, monthKey, monthLabel, rideDistance } from '@role/core';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { FirstSteps } from '../components/FirstSteps';
 import { Icon } from '../components/Icon';
 import { InviteSheet } from '../components/InviteSheet';
-import { Avatar, CalBadge, Chevron, Faces, NavBar, Photo } from '../components/ui';
+import { NextRideCard } from '../components/NextRideCard';
+import { Avatar, CalBadge, Chevron, ClubBadge, NavBar, Photo } from '../components/ui';
 import { useCashSummary, useDues, useMemberMap, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
 
@@ -13,7 +15,7 @@ export function Clube() {
   const [inviting, setInviting] = useState(false);
   const rides = useRides(clubId);
   const posts = usePosts(clubId);
-  const { data: members = [], map } = useMemberMap(clubId);
+  const { data: members = [] } = useMemberMap(clubId);
   const dues = useDues(clubId);
   const cash = useCashSummary(clubId);
 
@@ -21,7 +23,6 @@ export function Clube() {
   const upcoming = (rides.data ?? []).filter((r) => !isFinished(r, now));
   const [next, ...later] = upcoming;
   const photos = (posts.data ?? []).flatMap((p) => p.photos).slice(0, 6);
-  const goingOf = (r: (typeof upcoming)[number]) => r.rsvps.filter((x) => x.status === 'vou');
 
   return (
     <div className="page flush">
@@ -35,26 +36,30 @@ export function Clube() {
           </button>
         }
       />
-      <Photo url={club.coverUrl} position="50% 42%" style={{ height: 'calc(260px + var(--top))' }} />
+      <div style={{ position: 'relative' }}>
+        <Photo url={club.coverUrl} position="50% 42%" style={{ height: 'calc(260px + var(--top))' }} />
+        {/* Escurece o topo para o botão de compartilhar aparecer em capas claras. */}
+        <div className="gradient-top" style={{ height: 'calc(110px + var(--top))' }} />
+      </div>
 
       <div className="enter pad stack">
-        <span className="club-badge" style={{ width: 88, height: 88, marginTop: -44, borderRadius: 24, border: '4px solid var(--bg)', fontSize: 30, position: 'relative' }}>
-          {club.initials}
-        </span>
-        <h1 style={{ marginTop: 12, fontSize: 30, lineHeight: 1.1, fontWeight: 700, letterSpacing: '-0.025em' }}>{club.name}</h1>
-        <p className="muted" style={{ marginTop: 6, fontSize: 15 }}>
-          {[club.city, fmt.plural(members.length, 'membro', 'membros'), club.foundedYear && `desde ${club.foundedYear}`].filter(Boolean).join(' · ')}
+        <ClubBadge club={club} size={88} radius={24} fontSize={30} style={{ marginTop: -44, border: '4px solid var(--bg)', position: 'relative' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+          <h1 style={{ fontSize: 30, lineHeight: 1.1, fontWeight: 700, letterSpacing: '-0.025em' }}>{club.name}</h1>
+        </div>
+        <p className="muted" style={{ marginTop: 6, fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span>{[club.city, fmt.plural(members.length, 'membro', 'membros'), club.foundedYear && `desde ${club.foundedYear}`].filter(Boolean).join(' · ')}</span>
+          {/* Cargo é informação, não ação: pílula discreta, longe do botão. */}
+          <span className="role-pill">{fmt.roleLabel(m.role)}</span>
         </p>
         {club.description && <p style={{ marginTop: 10, fontSize: 16, lineHeight: 1.45 }}>{club.description}</p>}
-        <div className="stats two" style={{ gap: 10, marginTop: 16 }}>
-          <span className="btn sm fill" style={{ pointerEvents: 'none' }}>
-            <Icon name="check" size={16} />
-            Você é {fmt.roleLabel(m.role).toLowerCase()}
-          </span>
-          <button className="btn sm" onClick={() => setInviting(true)}>
-            <Icon name="addPerson" size={17} />
-            Convidar
-          </button>
+        <button className="btn sm block" style={{ marginTop: 16 }} onClick={() => setInviting(true)}>
+          <Icon name="addPerson" size={17} />
+          Convidar para o clube
+        </button>
+
+        <div style={{ marginTop: 20 }}>
+          <FirstSteps />
         </div>
 
         <CashCard
@@ -82,28 +87,7 @@ export function Clube() {
           </div>
         )}
 
-        {next && (
-          <Link className="lift card r18" to={`/roles/${next.id}`}>
-            <div style={{ position: 'relative', height: 176 }}>
-              <Photo url={next.coverUrl} position="50% 55%" style={{ position: 'absolute', inset: 0 }} />
-              <span className="chip white" style={{ position: 'absolute', left: 12, top: 12 }}>{fmt.relativeDays(next.startsAt, now)}</span>
-            </div>
-            <div className="stack" style={{ padding: '14px 16px 16px', gap: 4 }}>
-              <span className="kicker">{fmt.rideKicker(next.startsAt)}</span>
-              <span style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.01em' }}>{next.title}</span>
-              <span className="muted" style={{ fontSize: 15 }}>
-                {routeLabel(next)} · {fmt.km(rideDistance(next))} · {fmt.plural(midStops(next).length, 'parada', 'paradas')}
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-                <Faces
-                  size={26}
-                  people={goingOf(next).slice(0, 4).map((r) => ({ name: map.get(r.userId)?.profile.name ?? '?', url: map.get(r.userId)?.profile.avatarUrl ?? null }))}
-                />
-                <span className="muted" style={{ fontSize: 14 }}>{fmt.plural(goingOf(next).length, 'confirmado', 'confirmados')}</span>
-              </div>
-            </div>
-          </Link>
-        )}
+        {next && <NextRideCard ride={next} clubId={clubId} />}
 
         {later.length > 0 && (
           <div className="card r18" style={{ marginTop: 12 }}>

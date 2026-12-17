@@ -5,7 +5,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { InviteSheet } from '../components/InviteSheet';
 import { ActionSheet, ConfirmSheet } from '../components/Sheets';
-import { Avatar, BackLink, Chevron, ErrorNote, NavBar, ToggleRow } from '../components/ui';
+import { Avatar, BackLink, Chevron, CLUB_COLORS, ClubBadge, ErrorNote, NavBar, ToggleRow } from '../components/ui';
 import { api } from '../lib/api';
 import { useMembers, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
@@ -63,7 +63,7 @@ export function Painel() {
 
       <div className="enter pad stack">
         <div className="card r18 p16" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span className="club-badge" style={{ width: 56, height: 56, borderRadius: 16, fontSize: 20 }}>{c.initials}</span>
+          <ClubBadge club={c} size={56} radius={16} fontSize={20} />
           <span className="grow stack" style={{ gap: 2 }}>
             <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>{c.name}</span>
             <span className="muted" style={{ fontSize: 14 }}>
@@ -77,6 +77,25 @@ export function Painel() {
           <Stat v={String(all.length)} k="membros" />
           <Stat v={String([...activeIds].filter((id) => all.some((m) => m.userId === id)).length)} k="ativos no mês" />
           <Stat v={String(ridesYear)} k="rolês no ano" />
+        </div>
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Escudo</h2>
+        <div className="card r16 p16 stack" style={{ gap: 12 }}>
+          <span className="muted" style={{ fontSize: 14 }}>A cor do escudo aparece no clube, no painel e nos convites.</span>
+          <div className="swatches" role="radiogroup" aria-label="Cor do escudo">
+            {CLUB_COLORS.map(([color, name]) => (
+              <button
+                key={name}
+                type="button"
+                role="radio"
+                aria-checked={(c.badgeColor ?? null) === color}
+                aria-label={name}
+                className="swatch tap"
+                style={{ background: color ?? 'var(--badge)' }}
+                onClick={() => run(() => api.updateClubBadge(clubId, color))}
+              />
+            ))}
+          </div>
         </div>
 
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Convites</h2>
