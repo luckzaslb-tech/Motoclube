@@ -1,17 +1,53 @@
-import { attended, destination, fmt, isFinished, isLive, midStops, rideDistance, routeLabel, type RsvpStatus } from '@role/core';
+import { attended, destination, fmt, googleMapsUrl, isCancelled, isFinished, isLive, MAPS_MAX_WAYPOINTS, midStops, nextStop, rideDistance, routeLabel, wazeUrl, type RideWithRsvps, type RsvpStatus } from '@role/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { RouteMap } from '../components/RouteMap';
 import { Timeline } from '../components/Timeline';
-import { Avatar, ErrorNote, Faces, Loading, NavBar, Photo, Switch, useToast } from '../components/ui';
+import { Avatar, ErrorNote, Faces, Loading, NavBar, Photo, Sheet, Switch, useToast } from '../components/ui';
 import { api, appUrl } from '../lib/api';
 import { useMemberMap, useRide, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
 import { useClub } from '../lib/session';
 
 const ROAD = { asfalto: 'Asfalto', terra: 'Terra', misto: 'Misto' } as const;
+
+/** Abre o roteiro no app de navegação do celular. */
+function Navigate({ ride, me }: { ride: RideWithRsvps; me: string }) {
+  const gmaps = googleMapsUrl(ride.stops);
+  const next = nextStop(ride, ride.checkins.filter((c) => c.userId === me));
+  const tooMany = midStops(ride).length > MAPS_MAX_WAYPOINTS;
+  return (
+    <section aria-label="Navegar" className="card r18">
+      <h2 className="caption" style={{ margin: 0, padding: '16px 16px 6px' }}>Navegar</h2>
+      {gmaps && (
+        <a className="row" style={{ minHeight: 56, color: 'inherit', textDecoration: 'none' }} href={gmaps} target="_blank" rel="noopener noreferrer">
+          <span className="icon-tile" style={{ background: 'var(--go)' }}>
+            <Icon name="pin" size={18} />
+          </span>
+          <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+            <span className="row-title">Google Maps</span>
+            <span className="row-sub">{tooMany ? `A rota com as ${MAPS_MAX_WAYPOINTS} primeiras paradas` : 'A rota inteira, com as paradas'}</span>
+          </span>
+          <Icon name="chevron" size={8} style={{ width: 8, height: 14, color: 'var(--label3)' }} />
+        </a>
+      )}
+      {next && (
+        <a className="row row-sep" style={{ minHeight: 56, color: 'inherit', textDecoration: 'none' }} href={wazeUrl(next)} target="_blank" rel="noopener noreferrer">
+          <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+            <Icon name="navigate" size={16} />
+          </span>
+          <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+            <span className="row-title">Waze</span>
+            <span className="row-sub">Até {next.name}</span>
+          </span>
+          <Icon name="chevron" size={8} style={{ width: 8, height: 14, color: 'var(--label3)' }} />
+        </a>
+      )}
+    </section>
+  );
+}
 
 export function DetalheRole() {
   const { id = '' } = useParams();
@@ -24,6 +60,9 @@ export function DetalheRole() {
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [pop, setPop] = useState(0);
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
+  const [undoing, setUndoing] = useState<string | null>(null);
 
   if (ride.isLoading) return <Loading />;
   const r = ride.data;
@@ -38,6 +77,7 @@ export function DetalheRole() {
 
   const now = new Date();
   const finished = isFinished(r, now);
+  const cancelled = isCancelled(r);
   const live = isLive(r, now);
   const mine = r.rsvps.find((x) => x.userId === me);
   const status = changing ? undefined : rsvp.isPending ? rsvp.variables : mine?.status;
@@ -54,6 +94,7 @@ export function DetalheRole() {
     qc.invalidateQueries({ queryKey: ['ride', id] });
     qc.invalidateQueries({ queryKey: ['rides', clubId] });
     qc.invalidateQueries({ queryKey: ['km', clubId] });
+    qc.invalidateQueries({ queryKey: ['posts', clubId] });
   };
   const act = async (fn: () => Promise<unknown>, msg?: string) => {
     setError(null);
@@ -120,7 +161,11 @@ export function DetalheRole() {
         <div className="gradient-bottom" style={{ height: 260, background: 'linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.7))' }} />
         <div className="enter stack" style={{ position: 'absolute', left: 20, right: 20, bottom: 22, gap: 6 }}>
           <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.03em', color: 'rgba(255,255,255,0.9)' }}>
-            {finished ? `${fmt.dayLabel(r.startsAt).toUpperCase()} · CONCLUÍDO` : fmt.rideKicker(r.startsAt)}
+            {cancelled
+              ? `${fmt.dayLabel(r.startsAt).toUpperCase()} · CANCELADO`
+              : finished
+                ? `${fmt.dayLabel(r.startsAt).toUpperCase()} · CONCLUÍDO`
+                : fmt.rideKicker(r.startsAt)}
           </span>
           <h1 style={{ fontSize: 40, lineHeight: 1.02, fontWeight: 700, letterSpacing: '-0.03em' }}>{r.title}</h1>
           <span style={{ fontSize: 17, color: 'rgba(255,255,255,0.92)' }}>{routeLabel(r)}</span>
@@ -134,14 +179,33 @@ export function DetalheRole() {
       </header>
 
       <div className="stack gap-12" style={{ padding: 16 }}>
+        {cancelled && (
+          <section aria-label="Rolê cancelado" className="card r18 p16 stack" style={{ gap: 4, boxShadow: 'inset 0 0 0 1.5px var(--red)' }}>
+            <strong style={{ color: 'var(--red)', fontSize: 17 }}>Rolê cancelado</strong>
+            <span style={{ fontSize: 15, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
+              {r.cancelReason ?? 'O organizador cancelou este rolê.'}
+            </span>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {r.cancelledAt ? `Cancelado em ${fmt.dayLabel(r.cancelledAt)}, às ${fmt.time(r.cancelledAt)}. ` : ''}Ninguém ganha km por ele.
+            </span>
+          </section>
+        )}
         <section aria-label="Quem vai" className="card r18 p16" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Faces size={36} overlap={10} people={going.slice(0, 5).map((x) => person(x.userId))} />
           <span className="stack" style={{ gap: 1 }}>
             <span style={{ fontSize: 16, fontWeight: 600 }}>
-              {finished ? fmt.plural(r.rsvps.filter(attended).length, 'piloto foi', 'pilotos foram') : fmt.plural(going.length, 'confirmado', 'confirmados')}
+              {cancelled
+                ? fmt.plural(going.length, 'tinha confirmado', 'tinham confirmado')
+                : finished
+                  ? fmt.plural(r.rsvps.filter(attended).length, 'piloto foi', 'pilotos foram')
+                  : fmt.plural(going.length, 'confirmado', 'confirmados')}
             </span>
             <span className="muted" style={{ fontSize: 14 }}>
-              {finished ? `${fmt.km(rideDistance(r))} para cada um no ranking` : `${maybe.length} talvez · ${members.length} membros no clube`}
+              {cancelled
+                ? 'Não conta no ranking'
+                : finished
+                  ? `${fmt.km(rideDistance(r))} para cada um no ranking`
+                  : `${maybe.length} talvez · ${members.length} membros no clube`}
             </span>
           </span>
         </section>
@@ -158,14 +222,51 @@ export function DetalheRole() {
           <Timeline
             stops={r.stops}
             sub={(s) => (s.kind === 'saida' ? 'Saída · km 0' : s.kind === 'chegada' ? `Chegada · km ${s.km}` : `km ${s.km}${s.stayMin ? ` · ${s.stayMin} min parado` : ''}`)}
+            extra={(s) => {
+              const here = r.checkins.filter((c) => c.stopId === s.id).sort((a, b) => a.at.localeCompare(b.at));
+              if (!here.length) return null;
+              const names = here.map((c) => (c.userId === me ? 'você' : fmt.firstName(person(c.userId).name)));
+              return (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <Faces people={here.slice(0, 5).map((c) => person(c.userId))} size={22} overlap={6} />
+                  <span style={{ fontSize: 13, color: 'var(--go)', fontWeight: 600 }}>
+                    {names.length <= 2 ? names.join(' e ') : `${names.slice(0, 2).join(', ')} e mais ${names.length - 2}`} {names.length === 1 ? 'chegou' : 'chegaram'}
+                  </span>
+                </span>
+              );
+            }}
             trailing={(s) => {
               const at = myCheckins.get(s.id);
+              if (at && undoing === s.id)
+                return (
+                  <span className="fade" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button className="link-btn tap" style={{ fontSize: 14, height: 30, color: 'var(--label2)' }} onClick={() => setUndoing(null)}>
+                      Manter
+                    </button>
+                    <button
+                      className="btn pill"
+                      style={{ background: 'var(--red)', fontSize: 14 }}
+                      onClick={() => {
+                        setUndoing(null);
+                        act(() => api.undoCheckin(r.id, s.id), 'Check-in desfeito');
+                      }}
+                    >
+                      Desfazer
+                    </button>
+                  </span>
+                );
               if (at)
                 return (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--go)', fontSize: 15, fontWeight: 600 }}>
+                  <button
+                    className="tap"
+                    disabled={!live}
+                    onClick={() => setUndoing(s.id)}
+                    aria-label={live ? `Check-in às ${fmt.time(at)}. Tocar para desfazer` : undefined}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--go)', fontSize: 15, fontWeight: 600, border: 0, background: 'none', padding: 0, font: 'inherit' }}
+                  >
                     <Icon name="check" size={16} />
                     {fmt.time(at)}
-                  </span>
+                  </button>
                 );
               if (canCheckin)
                 return (
@@ -177,6 +278,8 @@ export function DetalheRole() {
             }}
           />
         </section>
+
+        {!finished && !cancelled && <Navigate ride={r} me={me} />}
 
         {!finished && (
           <section aria-label="Durante o rolê" className="card r18">
@@ -229,7 +332,7 @@ export function DetalheRole() {
           </section>
         )}
 
-        {canManage && (finished || live) && (
+        {canManage && (finished || live) && !cancelled && (
           <section aria-label="Quem foi" className="card r18">
             <h2 className="caption" style={{ margin: 0, padding: '16px 16px 2px' }}>Quem foi</h2>
             <p className="muted" style={{ padding: '0 16px 8px', fontSize: 13, lineHeight: 1.45 }}>
@@ -255,8 +358,50 @@ export function DetalheRole() {
             Encerrar rolê agora
           </button>
         )}
+        {canManage && !finished && (
+          <section aria-label="Organizar" className="card r18">
+            <Link className="row" to={`/roles/${r.id}/editar`} style={{ minHeight: 52, color: 'var(--tint)', fontWeight: 600 }}>
+              <span className="grow">Editar rolê</span>
+              <Icon name="chevron" size={8} style={{ width: 8, height: 14, color: 'var(--label3)' }} />
+            </Link>
+            <button className="row row-sep" style={{ minHeight: 52, width: '100%', border: 0, background: 'none', textAlign: 'left', color: 'var(--red)', fontWeight: 600 }} onClick={() => setCancelling(true)}>
+              Cancelar rolê
+            </button>
+          </section>
+        )}
         <ErrorNote error={error} />
       </div>
+
+      {cancelling && (
+        <Sheet title="Cancelar rolê" onClose={() => setCancelling(false)}>
+          <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>
+            {r.title} sai dos próximos rolês, ninguém ganha km por ele e o clube recebe um aviso no feed.
+            {going.length > 0 ? ` ${fmt.plural(going.length, 'pessoa tinha', 'pessoas tinham')} confirmado.` : ''} Não dá para desfazer.
+          </p>
+          <label htmlFor="motivo" className="visually-hidden">Motivo</label>
+          <textarea
+            id="motivo"
+            className="field"
+            maxLength={300}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Motivo, para o aviso (opcional). Ex.: previsão de chuva forte na serra."
+          />
+          <button
+            className="btn"
+            style={{ height: 52, background: 'var(--red)' }}
+            onClick={async () => {
+              setCancelling(false);
+              await act(() => api.cancelRide(r.id, reason.trim() || null), 'Rolê cancelado');
+            }}
+          >
+            Cancelar o rolê
+          </button>
+          <button className="link-btn tap" onClick={() => setCancelling(false)}>
+            Voltar
+          </button>
+        </Sheet>
+      )}
 
       {!finished && (
         <div className="bottom-bar">

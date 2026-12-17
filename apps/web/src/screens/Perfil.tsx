@@ -1,5 +1,8 @@
-import { fmt, isFinished, memberStats, rideDistance, ranking, routeLabel } from '@role/core';
-import { Link } from 'react-router-dom';
+import { fmt, isFinished, memberStats, mustTransferBeforeLeaving, rideDistance, ranking, routeLabel } from '@role/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { ConfirmSheet } from '../components/Sheets';
+import { CreateClubSheet } from './CreateClubSheet';
 import { Icon } from '../components/Icon';
 import { RouteMap } from '../components/RouteMap';
 import { Avatar, Chevron, NavBar, Photo, Segmented, useToast } from '../components/ui';
@@ -10,7 +13,10 @@ import { shareOrCopy } from '../lib/share';
 import { useClub } from '../lib/session';
 
 export function Perfil() {
-  const { club, clubId, me } = useClub();
+  const { club, clubId, me, memberships, setClubId } = useClub();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [sheet, setSheet] = useState<'sair' | 'apagar' | 'criar' | null>(null);
   const { map, data: members = [] } = useMemberMap(clubId);
   const credits = useKmCredits(clubId);
   const rides = useRides(clubId);
@@ -112,10 +118,45 @@ export function Perfil() {
         </div>
         <p className="footnote">Quilômetros dos rolês do clube em que você foi, contados quando o rolê termina.</p>
 
+        <h2 className="caption">Seus clubes</h2>
+        <div className="card inset r16">
+          {memberships.map((m) => {
+            const current = m.clubId === clubId;
+            const pending = m.status === 'pendente';
+            return (
+              <button
+                key={m.clubId}
+                className="row"
+                disabled={current || pending}
+                onClick={() => {
+                  setClubId(m.clubId);
+                  nav('/clube');
+                }}
+                style={{ minHeight: 56 }}
+              >
+                <span className="club-badge" style={{ width: 34, height: 34, borderRadius: 10, fontSize: 13 }}>{m.club.initials}</span>
+                <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>
+                  <span className="row-title">{m.club.name}</span>
+                  <span className="row-sub">{pending ? 'Esperando aprovação' : fmt.roleLabel(m.role)}</span>
+                </span>
+                {current ? <Icon name="check" size={18} color="var(--tint)" /> : !pending && <span style={{ fontSize: 15, color: 'var(--tint)' }}>Trocar</span>}
+              </button>
+            );
+          })}
+          <Link className="row" to="/convite" style={{ color: 'var(--tint)', fontWeight: 600 }}>
+            <Icon name="qr" size={20} />
+            <span className="grow">Entrar em outro clube</span>
+          </Link>
+          <button className="row" onClick={() => setSheet('criar')} style={{ color: 'var(--tint)', fontWeight: 600 }}>
+            <Icon name="plus" size={20} />
+            <span className="grow" style={{ textAlign: 'left' }}>Criar um clube</span>
+          </button>
+        </div>
+
         <div className="card inset r16" style={{ marginTop: 28 }}>
           <button className="row" onClick={() => api.signOut()} style={{ color: 'var(--red)' }}>
             <Icon name="logout" size={20} />
-            <span className="grow">Sair</span>
+            <span className="grow">Sair da conta</span>
           </button>
           {demo && (
             <button className="row" onClick={() => demo?.reset()} style={{ color: 'var(--label2)' }}>
@@ -124,7 +165,55 @@ export function Perfil() {
             </button>
           )}
         </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 24, margin: '14px 16px 0' }}>
+          <button className="link-btn tap" style={{ color: 'var(--label2)', fontSize: 15 }} onClick={() => setSheet('sair')}>
+            Sair do {club.club.name}
+          </button>
+          <button className="link-btn tap" style={{ color: 'var(--label2)', fontSize: 15 }} onClick={() => setSheet('apagar')}>
+            Apagar conta
+          </button>
+        </div>
       </div>
+
+      {sheet === 'criar' && <CreateClubSheet onClose={() => setSheet(null)} />}
+
+      {sheet === 'sair' &&
+        (mustTransferBeforeLeaving(club.role, members.length) ? (
+          <ConfirmSheet title="Sair do clube" confirm="Ir para o painel" danger={false} onClose={() => setSheet(null)} onConfirm={async () => nav('/painel')}>
+            Você é o presidente do {club.club.name}. Antes de sair, passe a presidência para outro membro no painel do clube (toque no nome da pessoa).
+          </ConfirmSheet>
+        ) : (
+          <ConfirmSheet
+            title="Sair do clube"
+            confirm={club.role === 'presidente' ? 'Sair e apagar o clube' : 'Sair do clube'}
+            onClose={() => setSheet(null)}
+            onConfirm={async () => {
+              await api.leaveClub(clubId);
+              await qc.invalidateQueries({ queryKey: ['memberships'] });
+              nav('/', { replace: true });
+            }}
+          >
+            {club.role === 'presidente'
+              ? `Você é o único membro do ${club.club.name}. Saindo, o clube é apagado com os rolês e o feed. Não dá para desfazer.`
+              : `Você deixa de ver os rolês e o feed do ${club.club.name} e sai da lista dos próximos rolês. O que já publicou fica. Para voltar, precisa de um convite novo.`}
+          </ConfirmSheet>
+        ))}
+
+      {sheet === 'apagar' && (
+        <ConfirmSheet
+          title="Apagar conta"
+          confirm="Apagar minha conta"
+          onClose={() => setSheet(null)}
+          onConfirm={async () => {
+            await api.deleteAccount();
+            qc.clear();
+            nav('/', { replace: true });
+          }}
+        >
+          Apaga seu perfil, suas motos, seus posts, comentários, check-ins e presenças em todos os clubes. Os rolês que você organizou passam para o presidente do clube. Não dá para desfazer.
+          {memberships.some((m) => m.role === 'presidente') && ' Se você é presidente de um clube com outros membros, passe a presidência antes.'}
+        </ConfirmSheet>
+      )}
     </div>
   );
 }

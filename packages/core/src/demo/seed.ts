@@ -2,7 +2,8 @@
 // As datas são relativas a "agora", para o demo sempre ter um próximo rolê.
 
 import { addMinutes } from '../rides';
-import type { Checkin, Club, Comment, FamilyLink, Membership, Moto, Post, Profile, Ride, RsvpRow, Stop } from '../types';
+import { addMonths, monthKey } from '../finance';
+import type { CashEntry, Checkin, Club, Comment, DuesPayment, FamilyLink, Membership, Moto, Post, Profile, Ride, RsvpRow, Stop } from '../types';
 
 export interface DemoDb {
   version: number;
@@ -16,9 +17,11 @@ export interface DemoDb {
   checkins: Checkin[];
   posts: Post[];
   familyLinks: FamilyLink[];
+  duesPayments: DuesPayment[];
+  cashEntries: CashEntry[];
 }
 
-export const DEMO_VERSION = 3;
+export const DEMO_VERSION = 4;
 
 const photo = (base: string, name: string) => `${base}demo/${name}.jpg`;
 
@@ -120,7 +123,8 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     inviteCode: 'LOBOS7',
     rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
     planName: 'Clube · até 50 membros',
-    planRenewsAt: new Date(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0), (now.getMonth() + 1) % 12, 15).toISOString()
+    planRenewsAt: new Date(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0), (now.getMonth() + 1) % 12, 15).toISOString(),
+    dues: { amountCents: 5000, dueDay: 10, pixKey: 'lobosdaserra@email.com' }
   };
 
   const rides: Ride[] = [];
@@ -359,6 +363,50 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     rsvps,
     checkins,
     posts,
-    familyLinks: []
+    familyLinks: [],
+    ...duesSeed(clubId, memberIds, now)
+  };
+};
+
+/** Mensalidades dos últimos meses e alguns lançamentos no caixa, para o demo ter números. */
+const duesSeed = (clubId: string, memberIds: string[], now: Date): Pick<DemoDb, 'duesPayments' | 'cashEntries'> => {
+  const current = monthKey(now);
+  const duesPayments: DuesPayment[] = [];
+  for (let back = 3; back >= 0; back--) {
+    const month = addMonths(current, -back);
+    memberIds.forEach((userId, i) => {
+      // Mês atual: metade já confirmada, dois avisaram que pagaram, o resto em aberto.
+      if (back === 0 && i % 2 === 1) {
+        if (i === 3 || i === 7) duesPayments.push({ clubId, userId, month, amountCents: 5000, status: 'informado', informedAt: now.toISOString(), confirmedAt: null });
+        return;
+      }
+      if (back === 1 && i % 7 === 6) return; // alguém atrasado no mês passado
+      const at = new Date(`${month}-08T12:00:00`).toISOString();
+      duesPayments.push({ clubId, userId, month, amountCents: 5000, status: 'confirmado', informedAt: at, confirmedAt: at });
+    });
+  }
+  const day = (offset: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const entry = (id: string, kind: CashEntry['kind'], amountCents: number, description: string, offset: number): CashEntry => ({
+    id,
+    clubId,
+    kind,
+    amountCents,
+    description,
+    date: day(offset),
+    createdBy: 'marcos',
+    createdAt: new Date(now.getTime() + offset * 86_400_000).toISOString()
+  });
+  return {
+    duesPayments,
+    cashEntries: [
+      entry('cx1', 'entrada', 96000, 'Venda de camisetas do clube', -40),
+      entry('cx2', 'saida', 45000, 'Patches bordados (30 un.)', -33),
+      entry('cx3', 'saida', 18000, 'Gasolina do carro de apoio · Estrada Real', -12),
+      entry('cx4', 'saida', 32000, 'Churrasco de aniversário do clube', -5)
+    ]
   };
 };

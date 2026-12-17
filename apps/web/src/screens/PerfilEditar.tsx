@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PhotoPicker } from '../components/PhotoPicker';
+import { ConfirmSheet } from '../components/Sheets';
 import { Avatar, BackLink, ErrorNote, NavBar, Photo } from '../components/ui';
 import { api } from '../lib/api';
 import { useMotos, useProfile } from '../lib/queries';
@@ -24,6 +25,7 @@ export function PerfilEditar() {
   const [motoPhoto, setMotoPhoto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -112,8 +114,31 @@ export function PerfilEditar() {
             </PhotoPicker>
           </div>
         </div>
+        {moto && (
+          <button className="link-btn tap" style={{ color: 'var(--red)' }} onClick={() => setRemoving(true)}>
+            Tirar {moto.model} da garagem
+          </button>
+        )}
         <ErrorNote error={error} />
       </div>
+
+      {removing && moto && (
+        <ConfirmSheet
+          title="Tirar da garagem"
+          confirm="Tirar a moto"
+          onClose={() => setRemoving(false)}
+          onConfirm={async () => {
+            await api.deleteMoto(moto.id);
+            setModel('');
+            setYear('');
+            setOdo('');
+            setMotoPhoto(null);
+            await Promise.all([qc.invalidateQueries({ queryKey: ['motos', me] }), qc.invalidateQueries({ queryKey: ['members', clubId] })]);
+          }}
+        >
+          A {moto.model} sai do seu perfil e da lista de membros. {(motos.data?.length ?? 0) > 1 ? 'A próxima moto da garagem vira a principal.' : ''}
+        </ConfirmSheet>
+      )}
     </div>
   );
 }

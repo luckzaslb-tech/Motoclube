@@ -510,6 +510,12 @@ join rsvps v on v.ride_id = r.id
 where (r.closed_at is not null or r.ends_at <= now())
   and coalesce(v.attended, v.status = 'vou');
 
+-- Acesso da API às tabelas. Projetos novos do Supabase podem vir sem o grant
+-- automático; quem vê o quê continua decidido pelo RLS acima.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 grant execute on function public.invite_preview(text) to anon, authenticated;
 grant execute on function public.family_view(text) to anon, authenticated;
 revoke execute on function public.join_club(text, text) from anon;

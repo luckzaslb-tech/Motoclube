@@ -33,7 +33,7 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
 ## Ligar no Supabase
 
 1. Crie um projeto em supabase.com com a conta que vai ser dona do app.
-2. No **SQL Editor**, rode o arquivo `supabase/migrations/20261215000000_init.sql` inteiro. Ele cria as tabelas, as regras de acesso (RLS), as funções e o bucket de fotos `photos`. Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
+2. No **SQL Editor**, rode os arquivos de `supabase/migrations/` inteiros, um de cada vez, na ordem do nome: `20261215000000_init.sql` (tabelas, regras de acesso, funções e o bucket de fotos `photos`) depois `20261216000000_editar_cancelar.sql` (coordenadas das paradas, editar e cancelar rolê) `20261217000000_membros_e_correcoes.sql` (cargos, tirar e sair do clube, apagar conta, editar e apagar post e comentário, desfazer check-in) e `20261218000000_mensalidade_caixa.sql` (mensalidade e caixa do clube). Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:
    - **Email**: deixe ligado, com "magic link".
    - **Google**: ligue e cole o Client ID e o Secret de um OAuth Client do Google Cloud (tipo "Web application"). No Google, a URL de redirecionamento autorizada é `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
@@ -71,5 +71,13 @@ psql role_test -f supabase/tests/smoke.sql
 
 - **Km do membro:** soma a distância dos rolês do clube em que a pessoa marcou "Vou", contada depois que o rolê termina. Quem organizou o rolê (ou um diretor) pode corrigir quem foi de fato em "Quem foi", na página do rolê.
 - **Ranking:** km no mês ou no ano. Empate em km fica na mesma posição.
+- **Montar o rolê:** cada parada é buscada pelo nome (Photon/OpenStreetMap). Com todas no mapa, km e horários saem da estrada (OSRM), no ritmo de grupo (tempo de carro + 15%), e cada parada ganha sugestões de foto (Wikimedia Commons). Horário escrito à mão fica; os seguintes contam a partir dele.
+- **Editar e cancelar:** quem organizou ou um diretor, até o rolê terminar. Mudar a data ou a hora da saída publica um aviso no feed. Cancelado sai dos próximos, não dá km e também avisa no feed.
+- **Bate e volta:** com "Volta para a saída" ligado, o destino vira parada (com tempo lá, 1 h por padrão) e o rolê termina no ponto de saída; o km e a chegada contam a volta. Não existe parada só na volta: as paradas ficam na ida.
+- **Membros:** só o presidente muda cargos (diretor ou membro) e passa a presidência; ele vira diretor. O presidente tira qualquer um; diretor tira membros e recusa pedidos. Quem sai ou é tirado deixa os próximos rolês, mas o que publicou fica. O presidente só sai do clube depois de passar a presidência; se for o único membro, o clube é apagado.
+- **Apagar conta:** apaga perfil, motos, posts, comentários, check-ins e presenças. Rolês que a pessoa organizou passam para o presidente do clube. Presidente de clube com outros membros passa a presidência antes. As fotos enviadas ficam no bucket.
+- **Corrigir:** quem publicou edita a legenda (aparece "editado"); quem publicou ou um diretor apaga post e comentário. O check-in pode ser desfeito enquanto o rolê não termina, e o post dele sai do feed.
+- **Mensalidade e caixa:** o app só registra; o dinheiro vai para o Pix do clube. A diretoria define valor, vencimento (dia 1 a 28) e chave Pix. O membro toca em "Já paguei" e a diretoria confirma (ou marca direto). Só a diretoria vê quem pagou; todo membro vê o saldo e os lançamentos. Saldo = mensalidades confirmadas + entradas − saídas. Valores em centavos.
+- **Navegar:** a página do rolê abre a rota no Google Maps (saída, até 9 paradas e chegada) e o Waze até a próxima parada (o ponto de encontro antes da saída; depois, a parada seguinte ao seu último check-in).
 - **Página da família:** mostra o roteiro, os horários previstos e as paradas em que o piloto tocou em "Cheguei". Não precisa de conta. Para de funcionar quando o rolê termina ou é encerrado.
 - **Entrar no clube:** pelo link ou QR do convite. Se o clube aprova quem entra, a pessoa espera um diretor.

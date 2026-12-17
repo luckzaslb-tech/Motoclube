@@ -1,19 +1,21 @@
-import { fmt, isFinished, midStops, rideDistance, routeLabel } from '@role/core';
+import { brl, duesState, fmt, isFinished, midStops, monthKey, monthLabel, rideDistance, routeLabel } from '@role/core';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { InviteSheet } from '../components/InviteSheet';
 import { Avatar, CalBadge, Chevron, Faces, NavBar, Photo } from '../components/ui';
-import { useMemberMap, usePosts, useRides } from '../lib/queries';
+import { useCashSummary, useDues, useMemberMap, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
 
 export function Clube() {
-  const { club: m, clubId, isDirector } = useClub();
+  const { club: m, clubId, isDirector, me } = useClub();
   const club = m.club;
   const [inviting, setInviting] = useState(false);
   const rides = useRides(clubId);
   const posts = usePosts(clubId);
   const { data: members = [], map } = useMemberMap(clubId);
+  const dues = useDues(clubId);
+  const cash = useCashSummary(clubId);
 
   const now = new Date();
   const upcoming = (rides.data ?? []).filter((r) => !isFinished(r, now));
@@ -54,6 +56,15 @@ export function Clube() {
             Convidar
           </button>
         </div>
+
+        <CashCard
+          charging={club.dues.amountCents != null}
+          dueDay={club.dues.dueDay}
+          payment={(dues.data ?? []).find((p) => p.userId === me && p.month === monthKey(now))}
+          balance={cash.data?.balanceCents}
+          isDirector={isDirector}
+          pending={(dues.data ?? []).filter((p) => p.status === 'informado').length}
+        />
 
         <div className="h-section">
           <h2>Próximos rolês</h2>
@@ -160,5 +171,35 @@ export function Clube() {
 
       {inviting && <InviteSheet club={club} onClose={() => setInviting(false)} />}
     </div>
+  );
+}
+
+/** Sua mensalidade do mês e o saldo do clube, numa linha. Leva para o caixa. */
+function CashCard({ charging, dueDay, payment, balance, isDirector, pending }: { charging: boolean; dueDay: number; payment?: Parameters<typeof duesState>[0]; balance?: number; isDirector: boolean; pending: number }) {
+  const now = new Date();
+  const state = duesState(payment, monthKey(now), dueDay, now);
+  const month = monthLabel(monthKey(now), now.getFullYear());
+  const line = !charging
+    ? 'Entradas e saídas do clube'
+    : state === 'pago'
+      ? `Mensalidade de ${month} paga`
+      : state === 'informado'
+        ? 'Pagamento avisado, falta confirmar'
+        : `Mensalidade de ${month} ${state === 'atrasado' ? 'atrasada' : `vence dia ${dueDay}`}`;
+  return (
+    <Link className="card r16 row" to="/caixa" style={{ marginTop: 16, minHeight: 60 }}>
+      <span className="icon-tile" style={{ background: charging && state === 'atrasado' ? 'var(--red)' : 'var(--go)' }}>
+        <Icon name="cash" size={19} />
+      </span>
+      <span className="grow stack" style={{ gap: 1, padding: '10px 0' }}>
+        <span className="row-title">Caixa{balance != null ? ` · ${brl(balance)}` : ''}</span>
+        <span className="row-sub" style={{ color: charging && state === 'atrasado' ? 'var(--red)' : undefined }}>
+          {line}
+          {isDirector && pending > 0 ? ` · ${pending} para confirmar` : ''}
+        </span>
+      </span>
+      {charging && state !== 'pago' && state !== 'informado' && <span style={{ fontSize: 15, color: 'var(--tint)', fontWeight: 600 }}>Pagar</span>}
+      <Chevron />
+    </Link>
   );
 }

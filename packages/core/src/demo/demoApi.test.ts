@@ -101,6 +101,59 @@ describe('DemoApi', () => {
     expect(credits.some((c) => c.rideId === 'serra-orgaos' && c.userId === 'rafael')).toBe(true);
   });
 
+  it('editar rolê: muda paradas, mantém os check-ins das que ficaram e avisa no feed', async () => {
+    const api = make();
+    api.signInAs('marcos');
+    await api.checkin('estrada-real', 'estrada-real-s1').catch(() => undefined);
+    const before = (await api.getRide('estrada-real'))!;
+    const keep = before.stops.filter((s) => s.id !== 'estrada-real-s3');
+    await api.updateRide(
+      'estrada-real',
+      {
+        clubId: 'lobos',
+        title: 'Estrada Real (domingo)',
+        date: '2026-12-27',
+        days: 1,
+        coverUrl: before.coverUrl,
+        note: before.note,
+        roadType: 'misto',
+        checkinsEnabled: true,
+        familyLinkEnabled: true,
+        stops: keep.map(({ id, kind, name, km, time, stayMin, photoUrl }) => ({ id, kind, name, km, time, stayMin, photoUrl, lat: -22.5, lon: -43.17 }))
+      },
+      'Passou para domingo, 27 de dez, às 7:00.'
+    );
+    const after = (await api.getRide('estrada-real'))!;
+    expect(after.title).toBe('Estrada Real (domingo)');
+    expect(after.roadType).toBe('misto');
+    expect(after.stops.map((s) => s.id)).toEqual(keep.map((s) => s.id));
+    expect(after.stops[1]?.lat).toBe(-22.5);
+    expect(new Date(after.startsAt).getDate()).toBe(27);
+    const posts = await api.listPosts('lobos');
+    expect(posts.find((p) => p.kind === 'aviso')).toMatchObject({ rideId: 'estrada-real', title: 'Rolê remarcado: Estrada Real (domingo)' });
+  });
+
+  it('membro comum não edita nem cancela o rolê dos outros', async () => {
+    const api = make();
+    api.signInAs('juliana');
+    await expect(api.cancelRide('estrada-real', null)).rejects.toThrow('Só quem organizou');
+  });
+
+  it('cancelar rolê: sai dos próximos, não dá km, avisa no feed e não muda mais', async () => {
+    const api = make();
+    api.signInAs('marcos');
+    await api.cancelRide('estrada-real', 'Previsão de chuva forte na serra.');
+    const ride = (await api.getRide('estrada-real'))!;
+    expect(ride.cancelledAt).toBeTruthy();
+    expect(ride.closedAt).toBeTruthy();
+    expect(ride.cancelReason).toBe('Previsão de chuva forte na serra.');
+    expect((await api.kmCredits('lobos')).some((c) => c.rideId === 'estrada-real')).toBe(false);
+    const posts = await api.listPosts('lobos');
+    expect(posts[0]).toMatchObject({ kind: 'aviso', title: 'Rolê cancelado: Estrada Real', text: 'Previsão de chuva forte na serra.' });
+    await expect(api.cancelRide('estrada-real', null)).rejects.toThrow('já terminou ou foi cancelado');
+    await expect(api.checkin('estrada-real', 'estrada-real-s0')).rejects.toThrow();
+  });
+
   it('curtir e comentar', async () => {
     const api = make();
     api.signInAs('rafael');

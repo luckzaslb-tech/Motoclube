@@ -3,12 +3,16 @@ import { z } from 'zod';
 const hhmm = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, 'Horário no formato 7:00');
 
 export const stopInput = z.object({
+  /** Ao editar: a parada que já existe (mantém os check-ins). */
+  id: z.string().nullish(),
   kind: z.enum(['saida', 'parada', 'chegada']),
   name: z.string().trim().min(2, 'Dê um nome para a parada').max(80),
   km: z.number().int().min(0).max(5000),
   time: hhmm,
   stayMin: z.number().int().min(0).max(24 * 60).nullable(),
-  photoUrl: z.string().nullable()
+  photoUrl: z.string().nullable(),
+  lat: z.number().min(-90).max(90).nullish(),
+  lon: z.number().min(-180).max(180).nullish()
 });
 export type StopInput = z.infer<typeof stopInput>;
 
@@ -68,6 +72,31 @@ export const motoInput = z.object({
   photoUrl: z.string().nullable()
 });
 export type MotoInput = z.infer<typeof motoInput>;
+
+const cents = z.number().int().min(1, 'Informe um valor').max(10_000_000, 'Valor alto demais');
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mês inválido');
+
+export const duesSettingsInput = z.object({
+  amountCents: cents.nullable(),
+  dueDay: z.number().int().min(1).max(28),
+  pixKey: z
+    .string()
+    .trim()
+    .max(140, 'Chave Pix longa demais')
+    .nullish()
+    .transform((v) => v || null)
+});
+export type DuesSettingsInput = z.input<typeof duesSettingsInput>;
+
+export const cashEntryInput = z.object({
+  clubId: z.string().min(1),
+  kind: z.enum(['entrada', 'saida']),
+  amountCents: cents,
+  description: z.string().trim().min(2, 'Descreva o lançamento').max(120, 'Descrição longa demais'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida')
+});
+export type CashEntryInput = z.input<typeof cashEntryInput>;
+export const monthInput = month;
 
 export const inviteCode = z
   .string()

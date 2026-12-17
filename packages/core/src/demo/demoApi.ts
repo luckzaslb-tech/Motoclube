@@ -2,9 +2,10 @@ import type { JoinResult, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { firstName, initials } from '../format';
 import { isFinished, kmCredits as computeCredits, rideWindow } from '../rides';
-import { inviteCode, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
-import type { Checkin, Club, ClubRules, Member, Membership, Post, Ride, RsvpStatus } from '../types';
+import { cashSummary as computeCash } from '../finance';
+import { cashEntryInput, duesSettingsInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CashEntryInput, DuesSettingsInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import type { CashEntry, Checkin, Club, ClubRules, Member, Membership, Post, Ride, RsvpStatus } from '../types';
 import { buildSeed, DEMO_VERSION, type DemoDb } from './seed';
 
 export interface KeyValueStore {
@@ -156,6 +157,60 @@ export class DemoApi implements RoleApi {
     return { ...moto };
   }
 
+  async deleteMoto(motoId: string) {
+    const me = this.me();
+    const gone = this.db.motos.find((m) => m.id === motoId && m.userId === me);
+    if (!gone) return;
+    this.db.motos = this.db.motos.filter((m) => m !== gone);
+    const next = this.db.motos.find((m) => m.userId === me);
+    if (gone.primary && next) next.primary = true;
+    this.save();
+  }
+  async deleteAccount() {
+    const me = this.me();
+    for (const m of this.db.memberships.filter((x) => x.userId === me && x.role === 'presidente')) {
+      const others = this.db.memberships.filter((x) => x.clubId === m.clubId && x.status === 'ativo' && x.userId !== me);
+      if (others.length) throw new DemoError(`Passe a presidência do ${this.club(m.clubId).name} para outro membro antes de apagar a conta.`);
+      this.dropClub(m.clubId);
+    }
+    for (const r of this.db.rides.filter((x) => x.createdBy === me)) {
+      const pres = this.db.memberships.find((x) => x.clubId === r.clubId && x.role === 'presidente' && x.userId !== me);
+      if (pres) r.createdBy = pres.userId;
+    }
+    this.db.rides = this.db.rides.filter((r) => r.createdBy !== me);
+    const rideIds = new Set(this.db.rides.map((r) => r.id));
+    this.db.profiles = this.db.profiles.filter((p) => p.id !== me);
+    this.db.motos = this.db.motos.filter((m) => m.userId !== me);
+    this.db.memberships = this.db.memberships.filter((m) => m.userId !== me);
+    this.db.rsvps = this.db.rsvps.filter((x) => x.userId !== me && rideIds.has(x.rideId));
+    this.db.checkins = this.db.checkins.filter((x) => x.userId !== me && rideIds.has(x.rideId));
+    this.db.familyLinks = this.db.familyLinks.filter((x) => x.userId !== me);
+    this.db.posts = this.db.posts.filter((p) => p.authorId !== me);
+    for (const p of this.db.posts) {
+      p.likedBy = p.likedBy.filter((u) => u !== me);
+      p.comments = p.comments.filter((c) => c.authorId !== me);
+    }
+    this.db.me = null;
+    this.save();
+    this.emit();
+  }
+  private dropClub(clubId: string) {
+    const rideIds = new Set(this.db.rides.filter((r) => r.clubId === clubId).map((r) => r.id));
+    this.db.clubs = this.db.clubs.filter((c) => c.id !== clubId);
+    this.db.memberships = this.db.memberships.filter((m) => m.clubId !== clubId);
+    this.db.rides = this.db.rides.filter((r) => !rideIds.has(r.id));
+    this.db.rsvps = this.db.rsvps.filter((x) => !rideIds.has(x.rideId));
+    this.db.checkins = this.db.checkins.filter((x) => !rideIds.has(x.rideId));
+    this.db.posts = this.db.posts.filter((p) => p.clubId !== clubId);
+  }
+  /** Quem sai do clube deixa de constar nos rolês que ainda não aconteceram. */
+  private dropFromUpcoming(clubId: string, userId: string) {
+    const now = this.now().getTime();
+    const upcoming = new Set(this.db.rides.filter((r) => r.clubId === clubId && !r.closedAt && Date.parse(r.endsAt) > now).map((r) => r.id));
+    this.db.rsvps = this.db.rsvps.filter((x) => !(x.userId === userId && upcoming.has(x.rideId)));
+    this.db.familyLinks = this.db.familyLinks.filter((x) => !(x.userId === userId && upcoming.has(x.rideId)));
+  }
+
   async myMemberships() {
     const me = this.db.me;
     if (!me) return [];
@@ -215,7 +270,8 @@ export class DemoApi implements RoleApi {
       inviteCode: code,
       rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
       planName: 'Clube · até 50 membros',
-      planRenewsAt: null
+      planRenewsAt: null,
+      dues: { amountCents: null, dueDay: 10, pixKey: null }
     });
     this.db.memberships.push({ clubId: id, userId: me, role: 'presidente', status: 'ativo', joinedAt: this.now().toISOString(), note: null });
     this.save();
@@ -247,6 +303,129 @@ export class DemoApi implements RoleApi {
     this.db.memberships = this.db.memberships.filter((m) => !(m.clubId === clubId && m.userId === userId && m.status === 'pendente'));
     this.save();
   }
+  async removeMember(clubId: string, userId: string) {
+    const me = this.me();
+    const target = this.membership(clubId, userId);
+    if (!target) return;
+    if (userId === me) throw new DemoError('Para sair do clube, use Sair do clube no perfil.');
+    const mine = this.requireDirector(clubId);
+    if (target.status === 'ativo') {
+      if (target.role === 'presidente') throw new DemoError('O presidente não pode ser tirado do clube.');
+      if (target.role === 'diretor' && mine.role !== 'presidente') throw new DemoError('Só o presidente tira um diretor.');
+    }
+    this.db.memberships = this.db.memberships.filter((m) => m !== target);
+    this.dropFromUpcoming(clubId, userId);
+    this.save();
+  }
+  private requirePresident(clubId: string) {
+    const m = this.requireMember(clubId);
+    if (m.role !== 'presidente') throw new DemoError('Só o presidente pode fazer isso.');
+  }
+  private activeTarget(clubId: string, userId: string) {
+    if (userId === this.me()) throw new DemoError('Escolha outro membro.');
+    const t = this.membership(clubId, userId);
+    if (!t || t.status !== 'ativo') throw new DemoError('Membro não encontrado.');
+    return t;
+  }
+  async setMemberRole(clubId: string, userId: string, role: 'diretor' | 'membro') {
+    this.requirePresident(clubId);
+    this.activeTarget(clubId, userId).role = role;
+    this.save();
+  }
+  async transferPresidency(clubId: string, userId: string) {
+    this.requirePresident(clubId);
+    this.activeTarget(clubId, userId).role = 'presidente';
+    const mine = this.membership(clubId);
+    if (mine) mine.role = 'diretor';
+    this.save();
+  }
+  async leaveClub(clubId: string) {
+    const me = this.me();
+    const mine = this.membership(clubId);
+    if (!mine) return;
+    if (mine.role === 'presidente') {
+      if (this.db.memberships.some((m) => m.clubId === clubId && m.status === 'ativo' && m.userId !== me)) {
+        throw new DemoError('Passe a presidência para outro membro antes de sair.');
+      }
+      this.dropClub(clubId);
+    } else {
+      this.db.memberships = this.db.memberships.filter((m) => m !== mine);
+      this.dropFromUpcoming(clubId, me);
+    }
+    this.save();
+  }
+  async updateDues(clubId: string, settings: DuesSettingsInput) {
+    this.requireDirector(clubId);
+    const v = duesSettingsInput.parse(settings);
+    const c = this.club(clubId);
+    c.dues = { amountCents: v.amountCents, dueDay: v.dueDay, pixKey: v.pixKey };
+    this.save();
+    return { ...c };
+  }
+  async listDues(clubId: string, month?: string) {
+    const m = this.requireMember(clubId);
+    return this.db.duesPayments
+      .filter((p) => p.clubId === clubId && (!month || p.month === month) && (m.role !== 'membro' || p.userId === m.userId))
+      .map((p) => ({ ...p }))
+      .sort((a, b) => b.month.localeCompare(a.month));
+  }
+  async informDuesPaid(clubId: string, month: string) {
+    const me = this.me();
+    this.requireMember(clubId);
+    const amount = this.club(clubId).dues.amountCents;
+    if (amount == null) throw new DemoError('O clube ainda não definiu a mensalidade.');
+    const mk = monthInput.parse(month);
+    if (this.db.duesPayments.some((p) => p.clubId === clubId && p.userId === me && p.month === mk)) return;
+    this.db.duesPayments.push({ clubId, userId: me, month: mk, amountCents: amount, status: 'informado', informedAt: this.now().toISOString(), confirmedAt: null });
+    this.save();
+  }
+  async setDuesPaid(clubId: string, userId: string, month: string, paid: boolean) {
+    this.requireDirector(clubId);
+    const mk = monthInput.parse(month);
+    const t = this.membership(clubId, userId);
+    if (!t || t.status !== 'ativo') throw new DemoError('Membro não encontrado.');
+    const i = this.db.duesPayments.findIndex((p) => p.clubId === clubId && p.userId === userId && p.month === mk);
+    if (!paid) {
+      if (i >= 0) this.db.duesPayments.splice(i, 1);
+    } else {
+      const amount = this.db.duesPayments[i]?.amountCents ?? this.club(clubId).dues.amountCents;
+      if (amount == null) throw new DemoError('Defina o valor da mensalidade primeiro.');
+      const row = { clubId, userId, month: mk, amountCents: amount, status: 'confirmado' as const, informedAt: this.db.duesPayments[i]?.informedAt ?? null, confirmedAt: this.now().toISOString() };
+      if (i >= 0) this.db.duesPayments[i] = row;
+      else this.db.duesPayments.push(row);
+    }
+    this.save();
+  }
+  async listCash(clubId: string) {
+    this.requireMember(clubId);
+    return this.db.cashEntries
+      .filter((e) => e.clubId === clubId)
+      .map((e) => ({ ...e }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  }
+  async addCashEntry(input: CashEntryInput) {
+    const v = cashEntryInput.parse(input);
+    this.requireDirector(v.clubId);
+    const e: CashEntry = { id: uid(), clubId: v.clubId, kind: v.kind, amountCents: v.amountCents, description: v.description, date: v.date, createdBy: this.me(), createdAt: this.now().toISOString() };
+    this.db.cashEntries.push(e);
+    this.save();
+    return { ...e };
+  }
+  async deleteCashEntry(entryId: string) {
+    const e = this.db.cashEntries.find((x) => x.id === entryId);
+    if (!e) return;
+    this.requireDirector(e.clubId);
+    this.db.cashEntries = this.db.cashEntries.filter((x) => x !== e);
+    this.save();
+  }
+  async cashSummary(clubId: string) {
+    this.requireMember(clubId);
+    return computeCash(
+      this.db.cashEntries.filter((e) => e.clubId === clubId),
+      this.db.duesPayments.filter((p) => p.clubId === clubId)
+    );
+  }
+
   async updateRules(clubId: string, rules: ClubRules) {
     this.requireDirector(clubId);
     const c = this.club(clubId);
@@ -287,6 +466,7 @@ export class DemoApi implements RoleApi {
       checkinsEnabled: v.checkinsEnabled,
       familyLinkEnabled: v.familyLinkEnabled,
       closedAt: null,
+      cancelledAt: null,
       stops: v.stops.map((s, i) => ({ ...s, id: `${id}-s${i}`, position: i }))
     };
     this.db.rides.push(ride);
@@ -316,6 +496,57 @@ export class DemoApi implements RoleApi {
     else if (attended) this.db.rsvps.push({ rideId, userId, status: 'nao', attended, updatedAt: this.now().toISOString() });
     this.save();
   }
+  async updateRide(rideId: string, input: RideInput, notice?: string | null) {
+    const v = rideInput.parse(input);
+    const r = this.ride(rideId);
+    this.canManage(r);
+    if (r.closedAt || isFinished(r, this.now())) throw new DemoError('Esse rolê já terminou ou foi cancelado.');
+    const { startsAt, endsAt } = rideWindow(v);
+    const kept = new Set(v.stops.map((s) => s.id).filter(Boolean));
+    Object.assign(r, {
+      title: v.title,
+      startsAt,
+      endsAt,
+      coverUrl: v.coverUrl,
+      note: v.note,
+      roadType: v.roadType,
+      checkinsEnabled: v.checkinsEnabled,
+      familyLinkEnabled: v.familyLinkEnabled,
+      stops: v.stops.map((s, i) => ({ ...s, id: s.id || `${rideId}-${uid()}`, position: i }))
+    });
+    this.db.checkins = this.db.checkins.filter((c) => c.rideId !== rideId || kept.has(c.stopId));
+    for (const l of this.db.familyLinks) if (l.rideId === rideId) l.expiresAt = endsAt;
+    if (notice?.trim()) this.notice(r, `Rolê remarcado: ${v.title}`, notice.trim().slice(0, 300));
+    this.save();
+  }
+  async cancelRide(rideId: string, reason?: string | null) {
+    const r = this.ride(rideId);
+    this.canManage(r);
+    if (r.closedAt || isFinished(r, this.now())) throw new DemoError('Esse rolê já terminou ou foi cancelado.');
+    const now = this.now().toISOString();
+    r.cancelledAt = now;
+    r.closedAt = now;
+    r.cancelReason = reason?.trim().slice(0, 300) || null;
+    this.notice(r, `Rolê cancelado: ${r.title}`, r.cancelReason);
+    this.save();
+  }
+  private notice(r: Ride, title: string, text: string | null) {
+    this.db.posts.push({
+      id: uid(),
+      clubId: r.clubId,
+      authorId: this.me(),
+      kind: 'aviso',
+      rideId: r.id,
+      stopId: null,
+      title,
+      text,
+      place: null,
+      photos: [],
+      createdAt: this.now().toISOString(),
+      likedBy: [],
+      comments: []
+    });
+  }
   async closeRide(rideId: string) {
     const r = this.ride(rideId);
     this.canManage(r);
@@ -326,6 +557,7 @@ export class DemoApi implements RoleApi {
     const me = this.me();
     const r = this.ride(rideId);
     this.requireMember(r.clubId);
+    if (r.closedAt) throw new DemoError('O check-in só vale durante o rolê.');
     const stop = r.stops.find((s) => s.id === stopId);
     if (!stop) throw new DemoError('Parada não encontrada.');
     const existing = this.db.checkins.find((c) => c.rideId === rideId && c.stopId === stopId && c.userId === me);
@@ -349,6 +581,15 @@ export class DemoApi implements RoleApi {
     });
     this.save();
     return ck;
+  }
+  async undoCheckin(rideId: string, stopId: string) {
+    const me = this.me();
+    const r = this.ride(rideId);
+    this.requireMember(r.clubId);
+    if (r.closedAt || this.now() >= new Date(r.endsAt)) throw new DemoError('O rolê já terminou.');
+    this.db.checkins = this.db.checkins.filter((c) => !(c.rideId === rideId && c.stopId === stopId && c.userId === me));
+    this.db.posts = this.db.posts.filter((p) => !(p.kind === 'checkin' && p.rideId === rideId && p.stopId === stopId && p.authorId === me));
+    this.save();
   }
   async kmCredits(clubId: string) {
     this.requireMember(clubId);
@@ -402,6 +643,49 @@ export class DemoApi implements RoleApi {
     if (!p || !t) return;
     this.requireMember(p.clubId);
     p.comments.push({ id: uid(), postId, authorId: me, text: t.slice(0, 500), createdAt: this.now().toISOString() });
+    this.save();
+  }
+
+  async editPost(postId: string, text: string) {
+    const me = this.me();
+    const p = this.db.posts.find((x) => x.id === postId);
+    if (!p || p.authorId !== me || (p.kind !== 'foto' && p.kind !== 'role')) throw new DemoError('Só quem publicou edita o post.');
+    if (text.length > 1000) throw new DemoError('Texto muito longo.');
+    p.text = text.trim() || null;
+    p.editedAt = this.now().toISOString();
+    this.save();
+  }
+  async deletePost(postId: string) {
+    const me = this.me();
+    const p = this.db.posts.find((x) => x.id === postId);
+    if (!p) return;
+    const m = this.requireMember(p.clubId);
+    if (p.authorId !== me && m.role === 'membro') throw new DemoError('Só quem publicou ou um diretor apaga o post.');
+    this.db.posts = this.db.posts.filter((x) => x !== p);
+    this.save();
+  }
+  private findComment(commentId: string) {
+    for (const p of this.db.posts) {
+      const c = p.comments.find((x) => x.id === commentId);
+      if (c) return { p, c };
+    }
+    return null;
+  }
+  async editComment(commentId: string, text: string) {
+    const f = this.findComment(commentId);
+    const t = text.trim();
+    if (!f || f.c.authorId !== this.me()) throw new DemoError('Só quem escreveu edita o comentário.');
+    if (!t || t.length > 500) throw new DemoError('O comentário precisa ter de 1 a 500 letras.');
+    f.c.text = t;
+    f.c.editedAt = this.now().toISOString();
+    this.save();
+  }
+  async deleteComment(commentId: string) {
+    const f = this.findComment(commentId);
+    if (!f) return;
+    const m = this.requireMember(f.p.clubId);
+    if (f.c.authorId !== this.me() && m.role === 'membro') throw new DemoError('Só quem escreveu ou um diretor apaga o comentário.');
+    f.p.comments = f.p.comments.filter((x) => x !== f.c);
     this.save();
   }
 

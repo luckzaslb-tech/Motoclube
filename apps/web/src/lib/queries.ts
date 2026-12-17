@@ -25,6 +25,13 @@ export const useProfile = (userId: string) => useQuery({ queryKey: ['profile', u
 
 export const useMotos = (userId: string) => useQuery({ queryKey: ['motos', userId], queryFn: () => api.listMotos(userId) });
 
+export const useDues = (clubId: string, month?: string) =>
+  useQuery({ queryKey: ['dues', clubId, month ?? 'todos'], queryFn: () => api.listDues(clubId, month) });
+
+export const useCash = (clubId: string) => useQuery({ queryKey: ['cash', clubId], queryFn: () => api.listCash(clubId) });
+
+export const useCashSummary = (clubId: string) => useQuery({ queryKey: ['cash-summary', clubId], queryFn: () => api.cashSummary(clubId) });
+
 export const useRsvp = (rideId: string, clubId: string) => {
   const qc = useQueryClient();
   return useMutation({

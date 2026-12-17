@@ -1,4 +1,4 @@
-import { fmt, isFinished, kmCredits, midStops, rideDistance, attended, type RideWithRsvps } from '@role/core';
+import { fmt, isCancelled, isFinished, kmCredits, midStops, rideDistance, attended, type RideWithRsvps } from '@role/core';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
@@ -16,8 +16,10 @@ export function Roles() {
 
   const all = rides.data ?? [];
   const upcoming = all.filter((r) => !isFinished(r, now));
-  const past = all.filter((r) => isFinished(r, now)).reverse();
-  const [hero, ...rest] = upcoming;
+  const cancelledAhead = (r: RideWithRsvps) => isCancelled(r) && Date.parse(r.endsAt) > now.getTime();
+  const past = all.filter((r) => isFinished(r, now) && !cancelledAhead(r)).reverse();
+  const [hero, ...active] = upcoming;
+  const rest = [...active, ...all.filter(cancelledAhead)].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
   const going = (r: RideWithRsvps) => r.rsvps.filter((x) => x.status === 'vou');
   const myStatus = (r: RideWithRsvps) => r.rsvps.find((x) => x.userId === me)?.status;
@@ -30,7 +32,7 @@ export function Roles() {
 
   // Números do ano (aba Anteriores)
   const year = now.getFullYear();
-  const pastYear = past.filter((r) => new Date(r.startsAt).getFullYear() === year);
+  const pastYear = past.filter((r) => new Date(r.startsAt).getFullYear() === year && !isCancelled(r));
   const credits = kmCredits(pastYear, pastYear.flatMap((r) => r.rsvps), now);
   const clubKm = pastYear.reduce((n, r) => n + rideDistance(r), 0);
   const avg = pastYear.length ? Math.round(credits.length / pastYear.length) : 0;
@@ -102,7 +104,11 @@ export function Roles() {
                           {fmt.weekdayShort(r.startsAt)} · {fmt.time(r.startsAt)} · {fmt.km(rideDistance(r))}
                         </span>
                       </span>
-                      <span className="muted" style={{ fontSize: 14 }}>{going(r).length} {going(r).length === 1 ? 'vai' : 'vão'}</span>
+                      {isCancelled(r) ? (
+                        <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--red)' }}>Cancelado</span>
+                      ) : (
+                        <span className="muted" style={{ fontSize: 14 }}>{going(r).length} {going(r).length === 1 ? 'vai' : 'vão'}</span>
+                      )}
                       <Chevron />
                     </span>
                   </Link>
@@ -131,7 +137,11 @@ export function Roles() {
                   <span className="muted" style={{ fontSize: 13 }}>{fmt.dayLabel(r.startsAt)}</span>
                   <span style={{ fontSize: 16, fontWeight: 600 }}>{r.title}</span>
                   <span className="muted" style={{ fontSize: 14 }}>
-                    {[fmt.km(rideDistance(r)), fmt.plural(riders, 'piloto', 'pilotos'), ph ? fmt.plural(ph, 'foto', 'fotos') : null].filter(Boolean).join(' · ')}
+                    {isCancelled(r) ? (
+                      <span style={{ color: 'var(--red)', fontWeight: 600 }}>Cancelado</span>
+                    ) : (
+                      [fmt.km(rideDistance(r)), fmt.plural(riders, 'piloto', 'pilotos'), ph ? fmt.plural(ph, 'foto', 'fotos') : null].filter(Boolean).join(' · ')
+                    )}
                   </span>
                 </span>
               </Link>

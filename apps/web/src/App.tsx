@@ -5,7 +5,7 @@ import { useSession } from './lib/session';
 import { Aguardando } from './screens/Aguardando';
 import { Clube } from './screens/Clube';
 import { Convite } from './screens/Convite';
-import { CriarRole } from './screens/CriarRole';
+import { CriarRole, EditarRole } from './screens/CriarRole';
 import { DetalheRole } from './screens/DetalheRole';
 import { Entrada } from './screens/Entrada';
 import { Familia } from './screens/Familia';
@@ -13,6 +13,7 @@ import { Feed } from './screens/Feed';
 import { Login } from './screens/Login';
 import { Membros } from './screens/Membros';
 import { Painel } from './screens/Painel';
+import { Caixa } from './screens/Caixa';
 import { Perfil } from './screens/Perfil';
 import { PerfilEditar } from './screens/PerfilEditar';
 import { Roles } from './screens/Roles';
@@ -75,7 +76,9 @@ export function App() {
             <Route path="/clube/membros" element={<Membros />} />
             <Route path="/roles/novo" element={<CriarRole />} />
             <Route path="/roles/:id" element={<DetalheRole />} />
+            <Route path="/roles/:id/editar" element={<EditarRole />} />
             <Route path="/painel" element={<Painel />} />
+            <Route path="/caixa" element={<Caixa />} />
           </Route>
           <Route path="/perfil/editar" element={<AccountGuard><PerfilEditar /></AccountGuard>} />
           <Route path="*" element={<Navigate to="/" replace />} />

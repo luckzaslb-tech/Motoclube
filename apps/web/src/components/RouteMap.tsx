@@ -1,4 +1,4 @@
-import { shortPlace, sortStops, type Stop } from '@role/core';
+import { isRoundTrip, shortPlace, sortStops, turnaround, type Stop } from '@role/core';
 
 // Ilustração da rota no estilo das telas. Não é um mapa real (mapa de verdade
 // fica para o app nativo): as paradas ficam na curva na proporção do km.
@@ -49,17 +49,19 @@ export function RouteMap({
   label,
   marker
 }: {
-  stops: Array<Pick<Stop, 'kind' | 'name' | 'km' | 'position'>>;
+  stops: Array<Pick<Stop, 'kind' | 'name' | 'km' | 'position'> & Partial<Pick<Stop, 'lat' | 'lon'>>>;
   height?: number;
   label: string;
   /** Posição destacada (fração 0–1 do caminho), ex.: última parada com check-in. */
   marker?: { fraction: number; avatar?: string | null };
 }) {
   const sorted = sortStops(stops as Stop[]);
-  const total = Math.max(1, ...sorted.map((s) => s.km));
+  // Bate e volta: o desenho mostra a ida, até o ponto de virada.
+  const round = isRoundTrip({ stops: sorted });
+  const end = round ? turnaround({ stops: sorted }) : sorted.find((s) => s.kind === 'chegada');
+  const total = Math.max(1, round ? (end?.km ?? 1) : Math.max(...sorted.map((s) => s.km)));
   const start = sorted.find((s) => s.kind === 'saida');
-  const end = sorted.find((s) => s.kind === 'chegada');
-  const mids = sorted.filter((s) => s.kind === 'parada');
+  const mids = sorted.filter((s) => s.kind === 'parada' && s !== end && s.km < total);
   const m = marker ? pointAt(marker.fraction) : null;
   return (
     <div style={{ position: 'relative', overflow: 'hidden' }}>

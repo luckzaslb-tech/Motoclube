@@ -1,16 +1,17 @@
-import { fmt, isFinished, type ClubRules } from '@role/core';
+import { fmt, isCancelled, isFinished, memberActions, type ClubRules, type Member } from '@role/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { InviteSheet } from '../components/InviteSheet';
+import { ActionSheet, ConfirmSheet } from '../components/Sheets';
 import { Avatar, BackLink, Chevron, ErrorNote, NavBar, ToggleRow } from '../components/ui';
 import { api } from '../lib/api';
 import { useMembers, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
 
 export function Painel() {
-  const { club, clubId, isDirector } = useClub();
+  const { club, clubId, isDirector, me } = useClub();
   const qc = useQueryClient();
   const members = useMembers(clubId);
   const pending = useMembers(clubId, 'pendente');
@@ -20,6 +21,8 @@ export function Painel() {
   const [inviting, setInviting] = useState(false);
   const [approved, setApproved] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const [picked, setPicked] = useState<Member | null>(null);
+  const [confirming, setConfirming] = useState<{ m: Member; kind: 'remover' | 'presidencia' } | null>(null);
 
   if (!isDirector) return <Navigate to="/clube" replace />;
 
@@ -32,7 +35,7 @@ export function Painel() {
     for (const x of r.rsvps) if (x.status === 'vou') activeIds.add(x.userId);
   }
   for (const p of posts.data ?? []) if (new Date(p.createdAt).getTime() >= monthAgo) activeIds.add(p.authorId);
-  const ridesYear = (rides.data ?? []).filter((r) => new Date(r.startsAt).getFullYear() === now.getFullYear() && isFinished(r, now)).length;
+  const ridesYear = (rides.data ?? []).filter((r) => new Date(r.startsAt).getFullYear() === now.getFullYear() && isFinished(r, now) && !isCancelled(r)).length;
 
   const all = members.data ?? [];
   const list = all.filter((m) => !q.trim() || m.profile.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -132,8 +135,16 @@ export function Painel() {
         <div className="card r16">
           {list.map((m) => {
             const isNew = approved.includes(m.userId);
+            const can = memberActions(club.role, m, me).length > 0;
             return (
-              <div key={m.userId} className="list-item">
+              <button
+                key={m.userId}
+                className="list-item"
+                disabled={!can}
+                onClick={() => setPicked(m)}
+                aria-label={can ? `Opções para ${m.profile.name}` : undefined}
+                style={{ width: '100%', border: 0, background: 'none', textAlign: 'left', font: 'inherit', color: 'inherit', cursor: can ? 'pointer' : 'default' }}
+              >
                 <Avatar name={m.profile.name} url={m.profile.avatarUrl} size={36} style={{ alignSelf: 'center' }} />
                 <span className="body" style={{ padding: '10px 16px 10px 0' }}>
                   <span className="grow stack" style={{ gap: 1 }}>
@@ -141,15 +152,33 @@ export function Painel() {
                     <span className="muted" style={{ fontSize: 13 }}>{m.moto?.model ?? 'Sem moto cadastrada'}</span>
                   </span>
                   <span style={{ fontSize: 14, color: isNew ? 'var(--go)' : 'var(--label2)', fontWeight: isNew ? 600 : 400 }}>
-                    {isNew ? 'Novo' : fmt.roleLabel(m.role)}
+                    {isNew ? 'Novo' : m.userId === me ? 'Você' : fmt.roleLabel(m.role)}
                   </span>
+                  {can && <Chevron />}
                 </span>
-              </div>
+              </button>
             );
           })}
           {list.length === 0 && <p className="muted" style={{ padding: 16, fontSize: 15 }}>Ninguém com esse nome no clube.</p>}
         </div>
-        <p className="footnote" style={{ margin: '8px 16px 0' }}>Mostrando {list.length} de {all.length} membros</p>
+        <p className="footnote" style={{ margin: '8px 16px 0' }}>
+          Mostrando {list.length} de {all.length} membros.{' '}
+          {club.role === 'presidente' ? 'Toque em alguém para mudar o cargo, passar a presidência ou tirar do clube.' : 'Toque em um membro para tirar do clube. Cargos, só o presidente muda.'}
+        </p>
+
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Dinheiro</h2>
+        <div className="card r16">
+          <Link className="row" to="/caixa">
+            <span className="icon-tile" style={{ background: 'var(--go)' }}>
+              <Icon name="cash" size={19} />
+            </span>
+            <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Mensalidade e caixa</span>
+              <span className="row-sub">{c.dues.amountCents != null ? `Quem pagou, saldo e lançamentos` : 'Definir mensalidade e lançar entradas e saídas'}</span>
+            </span>
+            <Chevron />
+          </Link>
+        </div>
 
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Regras do clube</h2>
         <div className="card r16">
@@ -174,6 +203,49 @@ export function Painel() {
       </div>
 
       {inviting && <InviteSheet club={c} onClose={() => setInviting(false)} />}
+
+      {picked && (
+        <ActionSheet
+          title={picked.profile.name}
+          onClose={() => setPicked(null)}
+          actions={memberActions(club.role, picked, me).map((a) => {
+            const m = picked;
+            if (a === 'promover') return { label: 'Tornar diretor', onClick: () => { setPicked(null); run(() => api.setMemberRole(clubId, m.userId, 'diretor')); } };
+            if (a === 'rebaixar') return { label: 'Voltar a membro', onClick: () => { setPicked(null); run(() => api.setMemberRole(clubId, m.userId, 'membro')); } };
+            if (a === 'presidencia') return { label: 'Passar a presidência', onClick: () => { setPicked(null); setConfirming({ m, kind: 'presidencia' }); } };
+            return { label: 'Tirar do clube', danger: true, onClick: () => { setPicked(null); setConfirming({ m, kind: 'remover' }); } };
+          })}
+        />
+      )}
+
+      {confirming?.kind === 'remover' && (
+        <ConfirmSheet
+          title="Tirar do clube"
+          confirm={`Tirar ${fmt.firstName(confirming.m.profile.name)}`}
+          onClose={() => setConfirming(null)}
+          onConfirm={async () => {
+            await api.removeMember(clubId, confirming.m.userId);
+            refresh();
+          }}
+        >
+          {confirming.m.profile.name} deixa de ver os rolês e o feed do {c.name} e sai da lista dos próximos rolês. O que já publicou e os km dos rolês feitos ficam. Para voltar, precisa de um convite novo.
+        </ConfirmSheet>
+      )}
+
+      {confirming?.kind === 'presidencia' && (
+        <ConfirmSheet
+          title="Passar a presidência"
+          confirm={`Passar para ${fmt.firstName(confirming.m.profile.name)}`}
+          danger={false}
+          onClose={() => setConfirming(null)}
+          onConfirm={async () => {
+            await api.transferPresidency(clubId, confirming.m.userId);
+            refresh();
+          }}
+        >
+          {confirming.m.profile.name} vira presidente do {c.name} e você passa a diretor. Só o novo presidente consegue devolver.
+        </ConfirmSheet>
+      )}
     </div>
   );
 }

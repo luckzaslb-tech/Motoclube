@@ -5,11 +5,14 @@ import type { ReactNode } from 'react';
 export function Timeline({
   stops,
   sub,
-  trailing
+  trailing,
+  extra
 }: {
   stops: Stop[];
   sub: (s: Stop) => string;
   trailing?: (s: Stop) => ReactNode;
+  /** Linha a mais embaixo da parada (ex.: quem já chegou). */
+  extra?: (s: Stop) => ReactNode;
 }) {
   const list = sortStops(stops);
   let n = 0;
@@ -29,6 +32,7 @@ export function Timeline({
               <span className="grow stack" style={{ gap: 2 }}>
                 <span style={{ fontSize: 16, fontWeight: 600 }}>{s.name}</span>
                 <span style={{ fontSize: 14, color: 'var(--label2)' }}>{sub(s)}</span>
+                {extra?.(s)}
               </span>
               {trailing ? trailing(s) : <span style={{ fontSize: 16, fontWeight: 600 }}>{s.time}</span>}
             </div>

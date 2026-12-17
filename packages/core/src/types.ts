@@ -44,6 +44,48 @@ export interface Club {
   rules: ClubRules;
   planName: string;
   planRenewsAt: string | null;
+  dues: DuesSettings;
+}
+
+/** Mensalidade do clube. Valores sempre em centavos. */
+export interface DuesSettings {
+  /** null: o clube não cobra mensalidade. */
+  amountCents: number | null;
+  /** Dia do mês em que vence (1 a 28). */
+  dueDay: number;
+  /** Chave Pix que aparece para os membros. */
+  pixKey: string | null;
+}
+
+/** Pagamento da mensalidade de um mês ("YYYY-MM"). O membro informa; a diretoria confirma. */
+export interface DuesPayment {
+  clubId: string;
+  userId: string;
+  month: string;
+  amountCents: number;
+  status: 'informado' | 'confirmado';
+  informedAt: string | null;
+  confirmedAt: string | null;
+}
+
+/** Lançamento no caixa do clube, fora as mensalidades (que entram sozinhas). */
+export interface CashEntry {
+  id: string;
+  clubId: string;
+  kind: 'entrada' | 'saida';
+  amountCents: number;
+  description: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export interface CashSummary {
+  balanceCents: number;
+  duesCents: number;
+  inCents: number;
+  outCents: number;
 }
 
 export interface Membership {
@@ -73,6 +115,9 @@ export interface Stop {
   /** Tempo parado, em minutos. */
   stayMin: number | null;
   photoUrl: string | null;
+  /** Coordenadas do lugar, quando ele foi escolhido na busca. */
+  lat?: number | null;
+  lon?: number | null;
 }
 
 export interface Ride {
@@ -89,8 +134,11 @@ export interface Ride {
   roadType: RoadType;
   checkinsEnabled: boolean;
   familyLinkEnabled: boolean;
-  /** Encerrado manualmente pelo organizador. */
+  /** Encerrado manualmente pelo organizador (ou cancelado). */
   closedAt: string | null;
+  /** Cancelado antes de acontecer: não conta km. */
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
   stops: Stop[];
 }
 
@@ -111,7 +159,8 @@ export interface Checkin {
   at: string;
 }
 
-export type PostKind = 'foto' | 'role' | 'checkin';
+/** aviso: rolê cancelado ou remarcado, publicado em nome de quem mudou. */
+export type PostKind = 'foto' | 'role' | 'checkin' | 'aviso';
 
 export interface Comment {
   id: string;
@@ -119,6 +168,7 @@ export interface Comment {
   authorId: string;
   text: string;
   createdAt: string;
+  editedAt?: string | null;
 }
 
 export interface Post {
@@ -133,6 +183,7 @@ export interface Post {
   place: string | null;
   photos: string[];
   createdAt: string;
+  editedAt?: string | null;
   likedBy: string[];
   comments: Comment[];
 }

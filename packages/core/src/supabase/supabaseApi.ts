@@ -2,10 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { JoinResult, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { rideWindow } from '../rides';
-import { inviteCode, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { cashEntryInput, duesSettingsInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CashEntryInput, DuesSettingsInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
 import type {
+  CashEntry,
+  CashSummary,
   Checkin,
+  DuesPayment,
   Club,
   ClubRules,
   FamilyView,
@@ -46,7 +49,27 @@ const toClub = (r: Row): Club => ({
   inviteCode: r.invite_code,
   rules: { approveJoins: r.approve_joins, ridesMembersOnly: r.rides_members_only, familyLinks: r.family_links },
   planName: r.plan_name,
-  planRenewsAt: r.plan_renews_at
+  planRenewsAt: r.plan_renews_at,
+  dues: { amountCents: r.dues_cents ?? null, dueDay: r.dues_day ?? 10, pixKey: r.pix_key ?? null }
+});
+const toDues = (r: Row): DuesPayment => ({
+  clubId: r.club_id,
+  userId: r.user_id,
+  month: r.month,
+  amountCents: r.amount_cents,
+  status: r.status,
+  informedAt: r.informed_at,
+  confirmedAt: r.confirmed_at
+});
+const toCash = (r: Row): CashEntry => ({
+  id: r.id,
+  clubId: r.club_id,
+  kind: r.kind,
+  amountCents: r.amount_cents,
+  description: r.description,
+  date: r.date,
+  createdBy: r.created_by,
+  createdAt: r.created_at
 });
 const toMembership = (r: Row): Membership => ({
   clubId: r.club_id,
@@ -64,7 +87,9 @@ const toStop = (r: Row): Stop => ({
   km: r.km,
   time: r.time,
   stayMin: r.stay_min,
-  photoUrl: r.photo_url
+  photoUrl: r.photo_url,
+  lat: r.lat ?? null,
+  lon: r.lon ?? null
 });
 const toRsvp = (r: Row): RsvpRow => ({
   rideId: r.ride_id,
@@ -87,6 +112,8 @@ const toRide = (r: Row): RideWithRsvps => ({
   checkinsEnabled: r.checkins_enabled,
   familyLinkEnabled: r.family_link_enabled,
   closedAt: r.closed_at,
+  cancelledAt: r.cancelled_at ?? null,
+  cancelReason: r.cancel_reason ?? null,
   stops: ((r.ride_stops ?? []) as Row[]).map(toStop).sort((a, b) => a.position - b.position),
   rsvps: ((r.rsvps ?? []) as Row[]).map(toRsvp),
   checkins: ((r.checkins ?? []) as Row[]).map(toCheckin)
@@ -159,6 +186,19 @@ export class SupabaseApi implements RoleApi {
     return toMoto(must(await this.client.from('motos').insert({ ...row, is_primary: count === 0 }).select().single()));
   }
 
+  async deleteMoto(motoId: string) {
+    const userId = await this.uid();
+    const gone = must(await this.client.from('motos').delete().eq('id', motoId).eq('user_id', userId).select().maybeSingle());
+    if (gone?.is_primary) {
+      const next = must(await this.client.from('motos').select('id').eq('user_id', userId).order('created_at').limit(1))[0];
+      if (next) must(await this.client.from('motos').update({ is_primary: true }).eq('id', next.id));
+    }
+  }
+  async deleteAccount() {
+    must(await this.client.rpc('delete_account'));
+    await this.client.auth.signOut();
+  }
+
   async myMemberships() {
     const userId = (await this.getSession())?.userId;
     if (!userId) return [];
@@ -194,16 +234,22 @@ export class SupabaseApi implements RoleApi {
       .sort((a: Member, b: Member) => order[a.role] - order[b.role] || a.joinedAt.localeCompare(b.joinedAt));
   }
   async approveMember(clubId: string, userId: string) {
-    must(
-      await this.client
-        .from('memberships')
-        .update({ status: 'ativo', joined_at: new Date().toISOString() })
-        .eq('club_id', clubId)
-        .eq('user_id', userId)
-    );
+    must(await this.client.rpc('approve_member', { p_club: clubId, p_user: userId }));
   }
   async declineMember(clubId: string, userId: string) {
-    must(await this.client.from('memberships').delete().eq('club_id', clubId).eq('user_id', userId).eq('status', 'pendente'));
+    must(await this.client.rpc('remove_member', { p_club: clubId, p_user: userId }));
+  }
+  async removeMember(clubId: string, userId: string) {
+    must(await this.client.rpc('remove_member', { p_club: clubId, p_user: userId }));
+  }
+  async setMemberRole(clubId: string, userId: string, role: 'diretor' | 'membro') {
+    must(await this.client.rpc('set_member_role', { p_club: clubId, p_user: userId, p_role: role }));
+  }
+  async transferPresidency(clubId: string, userId: string) {
+    must(await this.client.rpc('transfer_presidency', { p_club: clubId, p_user: userId }));
+  }
+  async leaveClub(clubId: string) {
+    must(await this.client.rpc('leave_club', { p_club: clubId }));
   }
   async updateRules(clubId: string, rules: ClubRules) {
     const r = must(
@@ -215,6 +261,45 @@ export class SupabaseApi implements RoleApi {
         .single()
     );
     return toClub(r);
+  }
+
+  async updateDues(clubId: string, settings: DuesSettingsInput) {
+    const v = duesSettingsInput.parse(settings);
+    const r = must(await this.client.from('clubs').update({ dues_cents: v.amountCents, dues_day: v.dueDay, pix_key: v.pixKey }).eq('id', clubId).select().single());
+    return toClub(r);
+  }
+  async listDues(clubId: string, month?: string) {
+    let q = this.client.from('dues_payments').select('*').eq('club_id', clubId);
+    if (month) q = q.eq('month', monthInput.parse(month));
+    return must(await q.order('month', { ascending: false })).map(toDues);
+  }
+  async informDuesPaid(clubId: string, month: string) {
+    must(await this.client.rpc('inform_dues', { p_club: clubId, p_month: monthInput.parse(month) }));
+  }
+  async setDuesPaid(clubId: string, userId: string, month: string, paid: boolean) {
+    must(await this.client.rpc('set_dues_paid', { p_club: clubId, p_user: userId, p_month: monthInput.parse(month), p_paid: paid }));
+  }
+  async listCash(clubId: string) {
+    return must(await this.client.from('cash_entries').select('*').eq('club_id', clubId).order('date', { ascending: false }).order('created_at', { ascending: false })).map(toCash);
+  }
+  async addCashEntry(input: CashEntryInput) {
+    const v = cashEntryInput.parse(input);
+    const userId = await this.uid();
+    const r = must(
+      await this.client
+        .from('cash_entries')
+        .insert({ club_id: v.clubId, kind: v.kind, amount_cents: v.amountCents, description: v.description, date: v.date, created_by: userId })
+        .select()
+        .single()
+    );
+    return toCash(r);
+  }
+  async deleteCashEntry(entryId: string) {
+    must(await this.client.from('cash_entries').delete().eq('id', entryId));
+  }
+  async cashSummary(clubId: string): Promise<CashSummary> {
+    const r = must(await this.client.rpc('club_cash', { p_club: clubId }));
+    return { balanceCents: r.balance, duesCents: r.dues, inCents: r.in, outCents: r.out };
   }
 
   async listRides(clubId: string) {
@@ -236,6 +321,14 @@ export class SupabaseApi implements RoleApi {
     if (!ride) throw new Error('Rolê criado, mas não consegui abrir.');
     return ride;
   }
+  async updateRide(rideId: string, input: RideInput, notice?: string | null) {
+    const v = rideInput.parse(input);
+    const { startsAt, endsAt } = rideWindow(v);
+    must(await this.client.rpc('update_ride', { p_ride: rideId, p: { ...v, startsAt, endsAt, notice: notice ?? null } }));
+  }
+  async cancelRide(rideId: string, reason?: string | null) {
+    must(await this.client.rpc('cancel_ride', { p_ride: rideId, p_reason: reason ?? null }));
+  }
   async setRsvp(rideId: string, status: RsvpStatus) {
     const userId = await this.uid();
     must(await this.client.from('rsvps').upsert({ ride_id: rideId, user_id: userId, status }, { onConflict: 'ride_id,user_id' }));
@@ -250,6 +343,9 @@ export class SupabaseApi implements RoleApi {
   }
   async checkin(rideId: string, stopId: string) {
     return toCheckin(must(await this.client.rpc('checkin', { p_ride: rideId, p_stop: stopId })) as Row);
+  }
+  async undoCheckin(rideId: string, stopId: string) {
+    must(await this.client.rpc('undo_checkin', { p_ride: rideId, p_stop: stopId }));
   }
   async kmCredits(clubId: string): Promise<KmCredit[]> {
     const rows = must(await this.client.from('km_credits').select('*').eq('club_id', clubId));
@@ -277,9 +373,10 @@ export class SupabaseApi implements RoleApi {
       place: r.place,
       photos: r.photos ?? [],
       createdAt: r.created_at,
+      editedAt: r.edited_at ?? null,
       likedBy: ((r.post_likes ?? []) as Row[]).map((l) => l.user_id),
       comments: ((r.comments ?? []) as Row[])
-        .map((c) => ({ id: c.id, postId: c.post_id, authorId: c.author_id, text: c.text, createdAt: c.created_at }))
+        .map((c) => ({ id: c.id, postId: c.post_id, authorId: c.author_id, text: c.text, createdAt: c.created_at, editedAt: c.edited_at ?? null }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     }));
   }
@@ -326,6 +423,19 @@ export class SupabaseApi implements RoleApi {
   async addComment(postId: string, text: string) {
     const userId = await this.uid();
     must(await this.client.from('comments').insert({ post_id: postId, author_id: userId, text: text.trim().slice(0, 500) }));
+  }
+
+  async editPost(postId: string, text: string) {
+    must(await this.client.rpc('edit_post', { p_post: postId, p_text: text }));
+  }
+  async deletePost(postId: string) {
+    must(await this.client.from('posts').delete().eq('id', postId));
+  }
+  async editComment(commentId: string, text: string) {
+    must(await this.client.rpc('edit_comment', { p_comment: commentId, p_text: text }));
+  }
+  async deleteComment(commentId: string) {
+    must(await this.client.from('comments').delete().eq('id', commentId));
   }
 
   async uploadPhoto(file: Blob, folder: 'avatars' | 'motos' | 'rides' | 'posts' | 'stops') {

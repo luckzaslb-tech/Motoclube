@@ -1,6 +1,9 @@
-import type { MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
+import type { CashEntryInput, DuesSettingsInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
 import type {
+  CashEntry,
+  CashSummary,
   Checkin,
+  DuesPayment,
   Club,
   ClubRules,
   FamilyView,
@@ -50,6 +53,10 @@ export interface RoleApi {
   updateProfile(input: ProfileInput): Promise<Profile>;
   listMotos(userId: string): Promise<Moto[]>;
   saveMoto(input: MotoInput): Promise<Moto>;
+  /** Tira a moto da garagem. Se era a principal, a próxima vira principal. */
+  deleteMoto(motoId: string): Promise<void>;
+  /** Apaga a conta e tudo o que é da pessoa. Presidente passa a presidência antes. */
+  deleteAccount(): Promise<void>;
 
   // Clube
   myMemberships(): Promise<Array<Membership & { club: Club }>>;
@@ -61,16 +68,30 @@ export interface RoleApi {
   listMembers(clubId: string, status?: Membership['status']): Promise<Member[]>;
   approveMember(clubId: string, userId: string): Promise<void>;
   declineMember(clubId: string, userId: string): Promise<void>;
+  /** Presidente tira qualquer um (menos ele); diretor tira membros. */
+  removeMember(clubId: string, userId: string): Promise<void>;
+  /** Só o presidente: promove a diretor ou volta a membro. */
+  setMemberRole(clubId: string, userId: string, role: 'diretor' | 'membro'): Promise<void>;
+  /** Quem recebe vira presidente; quem passa vira diretor. */
+  transferPresidency(clubId: string, userId: string): Promise<void>;
+  /** Sai do clube. Presidente sozinho: o clube é apagado. */
+  leaveClub(clubId: string): Promise<void>;
   updateRules(clubId: string, rules: ClubRules): Promise<Club>;
 
   // Rolês
   listRides(clubId: string): Promise<RideWithRsvps[]>;
   getRide(rideId: string): Promise<RideWithRsvps | null>;
   createRide(input: RideInput): Promise<Ride>;
+  /** Muda um rolê que ainda não terminou. `notice` vira aviso no feed (ex.: data nova). */
+  updateRide(rideId: string, input: RideInput, notice?: string | null): Promise<void>;
+  /** Cancela: o rolê sai dos próximos, não conta km e o clube recebe um aviso no feed. */
+  cancelRide(rideId: string, reason?: string | null): Promise<void>;
   setRsvp(rideId: string, status: RsvpStatus): Promise<void>;
   setAttendance(rideId: string, userId: string, attended: boolean | null): Promise<void>;
   closeRide(rideId: string): Promise<void>;
   checkin(rideId: string, stopId: string): Promise<Checkin>;
+  /** Desfaz o próprio check-in enquanto o rolê não termina. */
+  undoCheckin(rideId: string, stopId: string): Promise<void>;
   kmCredits(clubId: string): Promise<KmCredit[]>;
 
   // Feed
@@ -78,9 +99,28 @@ export interface RoleApi {
   createPost(input: PostInput): Promise<Post>;
   toggleLike(postId: string): Promise<void>;
   addComment(postId: string, text: string): Promise<void>;
+  editPost(postId: string, text: string): Promise<void>;
+  deletePost(postId: string): Promise<void>;
+  editComment(commentId: string, text: string): Promise<void>;
+  deleteComment(commentId: string): Promise<void>;
 
   // Fotos
   uploadPhoto(file: Blob, folder: 'avatars' | 'motos' | 'rides' | 'posts' | 'stops'): Promise<string>;
+
+  // Mensalidade e caixa (o app registra; o dinheiro passa pelo Pix do clube)
+  /** Diretoria: valor, dia de vencimento e chave Pix. */
+  updateDues(clubId: string, settings: DuesSettingsInput): Promise<Club>;
+  /** Diretoria vê de todos; o membro, só os próprios. */
+  listDues(clubId: string, month?: string): Promise<DuesPayment[]>;
+  /** O membro avisa que pagou o mês; a diretoria confirma depois. */
+  informDuesPaid(clubId: string, month: string): Promise<void>;
+  /** Diretoria marca (ou desmarca) o mês de alguém como pago. */
+  setDuesPaid(clubId: string, userId: string, month: string, paid: boolean): Promise<void>;
+  listCash(clubId: string): Promise<CashEntry[]>;
+  addCashEntry(input: CashEntryInput): Promise<CashEntry>;
+  deleteCashEntry(entryId: string): Promise<void>;
+  /** Saldo do caixa, que todo membro vê (sem ver quem pagou). */
+  cashSummary(clubId: string): Promise<CashSummary>;
 
   // Família
   familyLink(rideId: string): Promise<string>;

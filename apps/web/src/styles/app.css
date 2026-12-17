@@ -266,6 +266,9 @@ input[type='date'].inline-input, input[type='time'].inline-input { -webkit-appea
 .fade { animation: fade .25s ease both; }
 .pop { animation: pop .38s cubic-bezier(.3,1.6,.5,1); }
 .heart { animation: heart .45s cubic-bezier(.3,1.6,.5,1); }
+.car-nav { display: none; position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255,255,255,.9); color: #0B0B0C; align-items: center; justify-content: center; box-shadow: 0 1px 6px rgba(0,0,0,.25); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .car-nav { display: flex; } }
+.like-burst svg { filter: drop-shadow(0 2px 10px rgba(0,0,0,.35)); animation: like-burst .8s ease-out forwards; }
 .lift { transition: transform .25s cubic-bezier(.2,.8,.2,1); display: block; color: inherit; }
 .lift:active { transform: scale(.985); }
 .pulse { animation: pulse 2s ease-out infinite; }
@@ -274,10 +277,11 @@ input[type='date'].inline-input, input[type='time'].inline-input { -webkit-appea
 @keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes drop { from { opacity: 0; transform: translate(-50%, -120%); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes pop { 0% { transform: scale(.92); } 100% { transform: scale(1); } }
+@keyframes like-burst { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: .95; transform: scale(1.15); } 30% { transform: scale(1); } 75% { opacity: .95; } 100% { opacity: 0; transform: scale(1); } }
 @keyframes heart { 0% { transform: scale(1); } 35% { transform: scale(1.32); } 100% { transform: scale(1); } }
 @keyframes pulse { 0% { transform: scale(.6); opacity: .6; } 100% { transform: scale(2.4); opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .like-burst { display: none !important; } }
 
 .hscroll { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 0 16px; }
 .hscroll::-webkit-scrollbar { display: none; }
