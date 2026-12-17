@@ -66,7 +66,7 @@ Sem isto o lembrete do trajeto fixo só aparece com o app aberto ou em segundo p
 3. Guarde os segredos da função e publique-a:
    ```
    supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:voce@seudominio
-   supabase functions deploy commute-reminders --no-verify-jwt
+   supabase functions deploy commute-reminders
    ```
 4. Ligue as extensões **pg_cron** e **pg_net** (Database → Extensions), guarde no **Vault** os segredos `project_url` (https://SEU-PROJETO.supabase.co) e `service_role_key`, e rode o `cron.schedule` que está comentado no fim de `20261216200000_push_and_badge.sql`. A função roda a cada 10 minutos e só avisa uma vez por dia por trajeto.
 O primeiro usuário cria o clube em "Criar o clube" e vira presidente. Os outros entram pelo link ou QR do convite.

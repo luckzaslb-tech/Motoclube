@@ -5,6 +5,7 @@
 // manda "Fez o trajeto hoje?" para os aparelhos do piloto e marca o dia, para
 // não repetir.
 //
+// Publicar com "Verify JWT" ligado (é ele que confere a assinatura).
 // Segredos (supabase secrets set ...):
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (ex.: mailto:contato@seudominio)
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já vêm no ambiente das funções.
@@ -19,9 +20,26 @@ webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBL
 type Due = { commute_id: string; user_id: string; name: string; km_per_day: number; local_date: string };
 type Sub = { id: string; user_id: string; endpoint: string; p256dh: string; auth: string };
 
+/**
+ * Só o agendador (com a service role) chama esta função. A assinatura do JWT é
+ * conferida pelo Supabase antes de chegar aqui ("Verify JWT" ligado); aqui só
+ * se confere o papel. Comparar o texto com SUPABASE_SERVICE_ROLE_KEY não serve:
+ * o projeto pode ter mais de um JWT service_role válido.
+ */
+function isServiceRole(req: Request): boolean {
+  const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? '';
+  if (token === serviceKey) return true;
+  try {
+    const part = token.split('.')[1] ?? '';
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    return JSON.parse(json).role === 'service_role';
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
-  // Só o agendador (com a service role) chama esta função.
-  if (req.headers.get('Authorization') !== `Bearer ${serviceKey}`) return new Response('forbidden', { status: 403 });
+  if (!isServiceRole(req)) return new Response('forbidden', { status: 403 });
 
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
   const { data: due, error } = await db.rpc('due_commute_reminders');
