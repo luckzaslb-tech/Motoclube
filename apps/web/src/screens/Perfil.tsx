@@ -8,14 +8,113 @@ import { NextRideCard } from '../components/NextRideCard';
 import { Avatar, Chevron, NavBar, Photo, Segmented, Switch, useToast } from '../components/ui';
 import { useState } from 'react';
 import { api, appUrl, demo } from '../lib/api';
-import { useKmCredits, useMemberMap, useMotos, useRides, useRsvp } from '../lib/queries';
+import { useKmCredits, useMemberMap, useMotos, useProfile, useRides, useRsvp } from '../lib/queries';
 import { disableReminders, enableReminders, notificationState } from '../lib/notify';
 import { shareOrCopy } from '../lib/share';
 import { TEXT_SIZES, useTextSize } from '../lib/textSize';
-import { useClub } from '../lib/session';
+import { useClub, useMe, useSession } from '../lib/session';
 import { startTour } from '../lib/tour';
 
 export function Perfil() {
+  const { club } = useSession();
+  return club ? <PerfilClube /> : <PerfilSolo />;
+}
+
+/** Perfil de quem ainda não está em nenhum clube: dados, garagem, ajustes e conta. */
+function PerfilSolo() {
+  const { me, pending } = useMe();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const profile = useProfile(me);
+  const motos = useMotos(me);
+  const [sheet, setSheet] = useState<'apagar' | 'criar' | null>(null);
+  const garage = [...(motos.data ?? [])].sort((a, b) => Number(b.primary) - Number(a.primary));
+  const p = profile.data;
+
+  return (
+    <div className="page">
+      <NavBar
+        title="Perfil"
+        right={
+          <Link className="nav-link tap" to="/perfil/editar" style={{ paddingRight: 12 }}>
+            Editar
+          </Link>
+        }
+      />
+      <h1 className="large-title" style={{ marginBottom: 14 }}>Perfil</h1>
+
+      <div className="enter stack">
+        <div className="card inset p16" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <Avatar name={p?.name ?? ''} url={p?.avatarUrl} size={68} />
+          <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+            <span style={{ fontSize: 21, fontWeight: 700, letterSpacing: '-0.015em' }}>{p?.name}</span>
+            <span className="muted" style={{ fontSize: 15 }}>{pending ? `Esperando aprovação no ${pending.club.name}` : 'Sem clube por enquanto'}</span>
+            {p?.city && <span className="muted" style={{ fontSize: 15 }}>{p.city}</span>}
+          </div>
+        </div>
+
+        <h2 className="caption">Garagem</h2>
+        <Link to="/garagem" className="card inset lift" style={{ display: 'block' }}>
+          {garage[0]?.photoUrl && <Photo url={garage[0].photoUrl} label={`Foto da ${garage[0].model}`} position="50% 62%" style={{ height: 150 }} />}
+          <span className="row" style={{ minHeight: 60 }}>
+            <span className="icon-tile" style={{ background: garage[0]?.color ?? 'var(--tint)' }}>
+              <Icon name="garagem" size={20} strokeWidth={2} />
+            </span>
+            <span className="grow stack" style={{ gap: 1 }}>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>{garage[0] ? garage[0].nickname ?? garage[0].model : 'Cadastrar sua moto'}</span>
+              <span className="row-sub">{garage.length ? `${garage.length} ${garage.length === 1 ? 'moto' : 'motos'}` : 'Monte sua garagem e ganhe conquistas'}</span>
+            </span>
+            <Chevron />
+          </span>
+        </Link>
+
+        <h2 className="caption">Clube</h2>
+        <div className="card inset r16">
+          <Link className="row" to="/convite" style={{ color: 'var(--tint)', fontWeight: 600 }}>
+            <Icon name="qr" size={20} />
+            <span className="grow">Entrar num clube</span>
+          </Link>
+          <button className="row" onClick={() => setSheet('criar')} style={{ color: 'var(--tint)', fontWeight: 600 }}>
+            <Icon name="plus" size={20} />
+            <span className="grow" style={{ textAlign: 'left' }}>Criar um clube</span>
+          </button>
+        </div>
+
+        <Ajustes tour={false} />
+
+        <div className="card inset r16" style={{ marginTop: 28 }}>
+          <button className="row" onClick={() => api.signOut()} style={{ color: 'var(--red)' }}>
+            <Icon name="logout" size={20} />
+            <span className="grow">Sair da conta</span>
+          </button>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', margin: '14px 16px 0' }}>
+          <button className="link-btn tap" style={{ color: 'var(--label2)', fontSize: 15 }} onClick={() => setSheet('apagar')}>
+            Apagar conta
+          </button>
+        </div>
+      </div>
+
+      {sheet === 'criar' && <CreateClubSheet onClose={() => setSheet(null)} />}
+      {sheet === 'apagar' && (
+        <ConfirmSheet
+          title="Apagar conta"
+          confirm="Apagar minha conta"
+          onClose={() => setSheet(null)}
+          onConfirm={async () => {
+            await api.deleteAccount();
+            qc.clear();
+            nav('/', { replace: true });
+          }}
+        >
+          Apaga seu perfil, suas motos e tudo o que está na sua garagem. Não dá para desfazer.
+        </ConfirmSheet>
+      )}
+    </div>
+  );
+}
+
+function PerfilClube() {
   const { club, clubId, me, memberships, setClubId } = useClub();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -258,7 +357,8 @@ function NextRide({ ride, me, clubId, onCopied, familyOn }: { ride: NonNullable<
 }
 
 /** Ajustes do aparelho: tamanho do texto e lembretes. */
-function Ajustes() {
+/** O tour é do clube; sem clube não aparece. */
+function Ajustes({ tour = true }: { tour?: boolean }) {
   const [size, setSize] = useTextSize();
   const [notif, setNotif] = useState(notificationState);
   const [busy, setBusy] = useState(false);
@@ -293,14 +393,14 @@ function Ajustes() {
             {notif === 'denied' ? null : <Switch id="notif-trajeto" checked={on} onChange={(v) => void toggle(v)} disabled={busy} />}
           </div>
         )}
-        <button className="row" onClick={startTour} style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
+        {tour && <button className="row" onClick={startTour} style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
           <span className="icon-tile" style={{ background: 'var(--tint)' }}><Icon name="navigate" size={17} strokeWidth={2} /></span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>
             <span className="row-title">Rever o tour</span>
             <span className="row-sub">Mostra de novo onde fica cada coisa</span>
           </span>
           <Chevron />
-        </button>
+        </button>}
       </div>
     </>
   );

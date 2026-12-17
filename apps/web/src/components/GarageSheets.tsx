@@ -27,7 +27,7 @@ import { api } from '../lib/api';
 import { ITEM_ICON, KIND_LABEL, STATE_COLOR, STATE_LABEL, remainingText, shortDate, today } from '../lib/garage';
 import { enableReminders, notificationState } from '../lib/notify';
 import { useAnswerCommute, useCommuteLogs, useRefreshGarage } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 import { Icon } from './Icon';
 import { ErrorNote, Sheet, Switch } from './ui';
 
@@ -36,7 +36,7 @@ const decimal = (s: string) => s.replace(/[^\d,.]/g, '').replace('.', ',').slice
 
 /** Salvar/remover com estado de "ocupado" e erro; fecha a folha ao terminar. */
 function useAction(onDone: () => void) {
-  const { me, clubId } = useClub();
+  const { me, clubId } = useMe();
   const refresh = useRefreshGarage(me, clubId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -424,7 +424,7 @@ export function CommuteSheet({ moto, commute, entries, onClose, onHistory }: { m
  * passado do trajeto alterna entre "fiz" e "não fiz" (e acerta o odômetro).
  */
 export function CommuteHistorySheet({ commute, onClose }: { commute: Commute; onClose: () => void }) {
-  const { me } = useClub();
+  const { me } = useMe();
   const logs = useCommuteLogs(me);
   const answer = useAnswerCommute(me);
   const refresh = useRefreshGarage(me);

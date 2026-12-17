@@ -14,6 +14,7 @@ const DEMO_PEOPLE: Array<[string, string, string, string]> = [
 export function Login() {
   const [params] = useSearchParams();
   const next = params.get('next') || '/';
+  const isNew = params.get('novo') === '1';
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,9 +41,11 @@ export function Login() {
     <div className="page no-tabs" style={{ minHeight: '100dvh' }}>
       <NavBar solid left={<BackLink to="/boas-vindas" label="Voltar" />} />
       <div className="pad stack gap-12 enter" style={{ paddingTop: 20 }}>
-        <h1 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.025em' }}>Entrar</h1>
+        <h1 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.025em' }}>{isNew ? 'Criar conta' : 'Entrar'}</h1>
         <p className="muted" style={{ fontSize: 16, lineHeight: 1.45, marginBottom: 8 }}>
-          {sent ? `Mandamos um link para ${email.trim()}. Abra o e-mail neste celular para entrar.` : 'Sem senha: você recebe um link por e-mail ou entra com o Google.'}
+          {sent ? `Mandamos um link para ${email.trim()}. Abra o e-mail neste celular para entrar.` : isNew
+            ? 'Sem senha e sem precisar de clube: use seu e-mail ou o Google. Você começa pela garagem e entra num clube quando quiser.'
+            : 'Sem senha: você recebe um link por e-mail ou entra com o Google. Se for a primeira vez, a conta é criada na hora.'}
         </p>
 
         {!sent && (

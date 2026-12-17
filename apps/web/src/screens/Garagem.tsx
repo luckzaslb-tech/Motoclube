@@ -31,7 +31,7 @@ import { MotoSheet } from '../components/MotoSheet';
 import { Chevron, NavBar, Photo, Segmented } from '../components/ui';
 import { ITEM_ICON, KIND_COLOR, KIND_ICON, KIND_LABEL, STATE_COLOR, STATE_LABEL, dueText, remainingText, shortDate } from '../lib/garage';
 import { useAnswerCommute, useCommuteLogs, useCommutes, useDocs, useEntries, useMotos, usePendingCommutes } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 import { badgeKeys, LevelRing, useGarageStats, useNewBadges } from './Conquistas';
 
 type Open =
@@ -44,7 +44,7 @@ type Open =
   | { t: 'commuteHistory'; commute: Commute };
 
 export function Garagem() {
-  const { me } = useClub();
+  const { me } = useMe();
   const motos = useMotos(me);
   const entries = useEntries(me);
   const docs = useDocs(me);

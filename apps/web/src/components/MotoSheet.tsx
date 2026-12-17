@@ -2,7 +2,7 @@ import { MOTO_COLORS, MOTO_STYLES, type Moto, type MotoStyle } from '@role/core'
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { useRefreshGarage } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 import { Icon } from './Icon';
 import { PhotoPicker } from './PhotoPicker';
 import { ErrorNote, Photo, Sheet } from './ui';
@@ -11,7 +11,7 @@ const digits = (s: string, max: number) => s.replace(/\D/g, '').slice(0, max);
 
 /** Cadastrar ou editar uma moto da garagem. */
 export function MotoSheet({ moto, count, onClose }: { moto: Moto | null; count: number; onClose: () => void }) {
-  const { me, clubId } = useClub();
+  const { me, clubId } = useMe();
   const [model, setModel] = useState(moto?.model ?? '');
   const [nickname, setNickname] = useState(moto?.nickname ?? '');
   const [year, setYear] = useState(moto?.year ? String(moto.year) : '');

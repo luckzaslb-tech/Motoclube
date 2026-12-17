@@ -80,3 +80,13 @@ export function useClub() {
   if (!s.club || !s.session) throw new Error('Sem clube ativo');
   return { ...s, club: s.club, session: s.session, clubId: s.club.clubId, me: s.session.userId };
 }
+
+/**
+ * Para telas pessoais (garagem, perfil): basta ter conta. Quem ainda não
+ * entrou em nenhum clube usa o app assim; clubId fica null.
+ */
+export function useMe() {
+  const s = useSession();
+  if (!s.session) throw new Error('Sem conta');
+  return { ...s, session: s.session, me: s.session.userId, clubId: s.club?.clubId ?? null };
+}

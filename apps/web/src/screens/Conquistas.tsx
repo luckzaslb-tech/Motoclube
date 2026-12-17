@@ -4,18 +4,20 @@ import { Icon, type IconName } from '../components/Icon';
 import { Emblem } from '../components/Emblem';
 import { BackLink, NavBar, Sheet } from '../components/ui';
 import { useDocs, useEntries, useKmCredits, useMotos, useRides } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 
 /** Nível e conquistas do piloto, com tudo que entra na conta. */
 export function useGarageStats() {
-  const { clubId, me } = useClub();
+  const { clubId, me } = useMe();
   const credits = useKmCredits(clubId);
   const rides = useRides(clubId);
   const motos = useMotos(me);
   const entries = useEntries(me);
   const docs = useDocs(me);
   const stats = garageStats(credits.data ?? [], me, rides.data ?? [], motos.data ?? [], entries.data ?? [], docs.data ?? []);
-  const ready = credits.isSuccess && rides.isSuccess && motos.isSuccess && entries.isSuccess && docs.isSuccess;
+  // Sem clube não há km de rolê: o nível sai só da garagem.
+  const clubReady = !clubId || (credits.isSuccess && rides.isSuccess);
+  const ready = clubReady && motos.isSuccess && entries.isSuccess && docs.isSuccess;
   return { stats, ready, me };
 }
 

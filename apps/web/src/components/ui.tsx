@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { useCommuteReminders } from '../lib/notify';
 import { useCareAlerts } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 import { Icon, type IconName } from './Icon';
 
 /** Rolagem passou do limite? Controla o fundo da barra de navegação. */
@@ -106,13 +106,21 @@ const TABS: Array<[string, string, IconName]> = [
   ['/perfil', 'Perfil', 'perfil']
 ];
 
+/** Sem clube: a aba Clube leva para "Entrar ou criar um clube"; Rolês e Feed esperam o clube. */
+const SOLO_TABS: Array<[string, string, IconName]> = [
+  ['/inicio', 'Clube', 'clube'],
+  ['/garagem', 'Garagem', 'garagem'],
+  ['/perfil', 'Perfil', 'perfil']
+];
+
 export function TabBar() {
-  const { me } = useClub();
+  const { me, club } = useMe();
+  const tabs = club ? TABS : SOLO_TABS;
   const alerts = useCareAlerts(me);
   useCommuteReminders(me);
   return (
     <nav className="tabbar" aria-label="Abas">
-      {TABS.map(([to, label, icon]) => (
+      {tabs.map(([to, label, icon]) => (
         <NavLink key={to} to={to} data-tour={`tab-${to.slice(1)}`} className={({ isActive }) => (isActive ? 'active' : '')}>
           {({ isActive }) => (
             <>

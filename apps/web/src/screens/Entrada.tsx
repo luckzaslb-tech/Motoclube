@@ -8,7 +8,8 @@ import { CreateClubSheet } from './CreateClubSheet';
 const PAGES: Array<[string, string, string, string]> = [
   ['Os rolês do seu clube, num lugar só.', 'Combine a saída, veja quem confirmou e guarde as fotos de cada viagem.', 'group', '50% 40%'],
   ['Rota, paradas e quilometragem.', 'Monte o roteiro com as paradas e todo mundo sai sabendo o caminho.', 'curve', '50% 50%'],
-  ['A família acompanha de casa.', 'Um link mostra por onde você passou no rolê, sem app e sem conta.', 'misty', '46% 60%']
+  ['A família acompanha de casa.', 'Um link mostra por onde você passou no rolê, sem app e sem conta.', 'misty', '46% 60%'],
+  ['Sua moto em dia, mesmo sem clube.', 'Óleo, corrente, revisão e IPVA: a garagem avisa antes de vencer.', 'lone', '50% 55%']
 ];
 
 export function Entrada() {
@@ -94,9 +95,15 @@ export function Entrada() {
             Criar o clube do meu grupo
           </button>
         ) : (
-          <Link className="link-btn tap" to="/entrar" style={{ marginTop: 6 }}>
-            Já faço parte de um clube
-          </Link>
+          <>
+            {/* Quem ainda não tem clube também usa: cria a conta e começa pela garagem. */}
+            <Link className="btn lg card" to="/entrar?novo=1" style={{ marginTop: 10, color: 'var(--label)', boxShadow: 'inset 0 0 0 1px var(--sep)' }}>
+              Criar minha conta
+            </Link>
+            <Link className="link-btn tap" to="/entrar" style={{ marginTop: 6 }}>
+              Já tenho conta · Entrar
+            </Link>
+          </>
         )}
       </div>
       {creating && <CreateClubSheet onClose={() => setCreating(false)} />}

@@ -13,14 +13,15 @@ export const useMemberMap = (clubId: string) => {
   return { ...q, map };
 };
 
-export const useRides = (clubId: string) => useQuery({ queryKey: ['rides', clubId], queryFn: () => api.listRides(clubId) });
+export const useRides = (clubId: string | null) =>
+  useQuery({ queryKey: ['rides', clubId], queryFn: () => api.listRides(clubId!), enabled: !!clubId });
 
 export const useRide = (rideId: string) => useQuery({ queryKey: ['ride', rideId], queryFn: () => api.getRide(rideId) });
 
 export const usePosts = (clubId: string) => useQuery({ queryKey: ['posts', clubId], queryFn: () => api.listPosts(clubId) });
 
-export const useKmCredits = (clubId: string) =>
-  useQuery({ queryKey: ['km', clubId], queryFn: () => api.kmCredits(clubId) });
+export const useKmCredits = (clubId: string | null) =>
+  useQuery({ queryKey: ['km', clubId], queryFn: () => api.kmCredits(clubId!), enabled: !!clubId });
 
 export const useProfile = (userId: string) => useQuery({ queryKey: ['profile', userId], queryFn: () => api.getProfile(userId) });
 
@@ -71,7 +72,7 @@ export const useCareAlerts = (me: string) => {
 };
 
 /** Depois de mexer na garagem: motos (odômetro), diário, documentos e membros (moto principal). */
-export const useRefreshGarage = (me: string, clubId?: string) => {
+export const useRefreshGarage = (me: string, clubId?: string | null) => {
   const qc = useQueryClient();
   return () =>
     Promise.all([

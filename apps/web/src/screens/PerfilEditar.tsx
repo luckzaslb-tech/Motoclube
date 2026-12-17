@@ -6,10 +6,10 @@ import { ConfirmSheet } from '../components/Sheets';
 import { Avatar, BackLink, ErrorNote, NavBar, Photo } from '../components/ui';
 import { api } from '../lib/api';
 import { useMotos, useProfile } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
 
 export function PerfilEditar() {
-  const { me, clubId } = useClub();
+  const { me, clubId } = useMe();
   const nav = useNavigate();
   const qc = useQueryClient();
   const profile = useProfile(me);
