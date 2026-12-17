@@ -119,6 +119,15 @@ export class DemoApi implements RoleApi {
     }
     this.signInAs(id);
   }
+  async signUpWithPassword(email: string) {
+    await this.signInWithEmail(email);
+    return { needsConfirmation: false };
+  }
+  async signInWithPassword(email: string) {
+    await this.signInWithEmail(email);
+  }
+  async sendPasswordReset() {}
+  async updatePassword() {}
   async signInWithGoogle() {
     this.signInAs('rafael');
   }

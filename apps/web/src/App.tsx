@@ -14,6 +14,7 @@ import { Feed } from './screens/Feed';
 import { Garagem } from './screens/Garagem';
 import { Login } from './screens/Login';
 import { Membros } from './screens/Membros';
+import { NovaSenha } from './screens/NovaSenha';
 import { Painel } from './screens/Painel';
 import { Caixa } from './screens/Caixa';
 import { Perfil } from './screens/Perfil';
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/boas-vindas" element={<Entrada />} />
           <Route path="/entrar" element={<Login />} />
+          <Route path="/nova-senha" element={<NovaSenha />} />
           <Route path="/convite" element={<Convite />} />
           <Route path="/convite/:code" element={<Convite />} />
           <Route path="/familia/:token" element={<Familia />} />

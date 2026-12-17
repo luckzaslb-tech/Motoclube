@@ -178,6 +178,23 @@ const must = (res: { data?: any; error: { message: string } | null }): any => {
   return res.data ?? null;
 };
 
+// Mensagens do Supabase Auth em português.
+const AUTH_MESSAGES: Array<[RegExp, string]> = [
+  [/invalid login credentials/i, 'E-mail ou senha errados. Se você entrava só pelo link, toque em "Esqueci a senha" para criar uma.'],
+  [/email not confirmed/i, 'Falta confirmar o e-mail: abra o link que mandamos quando você criou a conta.'],
+  [/user already registered/i, 'Esse e-mail já tem conta. Use "Entrar".'],
+  [/password should be at least/i, 'A senha precisa ter pelo menos 6 caracteres.'],
+  [/new password should be different/i, 'A nova senha precisa ser diferente da atual.'],
+  [/rate limit|security purposes/i, 'Muitas tentativas seguidas. Espere um minuto e tente de novo.']
+];
+const authMust = (res: { data?: any; error: { message: string } | null }): any => {
+  if (res.error) {
+    const hit = AUTH_MESSAGES.find(([re]) => re.test(res.error!.message));
+    throw new Error(hit ? hit[1] : res.error.message);
+  }
+  return res.data ?? null;
+};
+
 export class SupabaseApi implements RoleApi {
   readonly mode = 'supabase' as const;
   readonly client: SupabaseClient;
@@ -205,6 +222,23 @@ export class SupabaseApi implements RoleApi {
   }
   async signInWithEmail(email: string, redirectTo: string) {
     must(await this.client.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } }));
+  }
+  async signUpWithPassword(email: string, password: string, redirectTo: string) {
+    const data = authMust(await this.client.auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } }));
+    // Com confirmação ligada, um e-mail já cadastrado volta sem erro e sem identidades.
+    if (data?.user && data.user.identities?.length === 0) {
+      throw new Error('Esse e-mail já tem conta. Use "Entrar" ou "Esqueci a senha" para criar uma senha.');
+    }
+    return { needsConfirmation: !data?.session };
+  }
+  async signInWithPassword(email: string, password: string) {
+    authMust(await this.client.auth.signInWithPassword({ email, password }));
+  }
+  async sendPasswordReset(email: string, redirectTo: string) {
+    authMust(await this.client.auth.resetPasswordForEmail(email, { redirectTo }));
+  }
+  async updatePassword(password: string) {
+    authMust(await this.client.auth.updateUser({ password }));
   }
   async signInWithGoogle(redirectTo: string) {
     must(await this.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } }));

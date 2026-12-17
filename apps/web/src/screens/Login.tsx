@@ -11,16 +11,21 @@ const DEMO_PEOPLE: Array<[string, string, string, string]> = [
   ['juliana', 'Juliana Alves', '/demo/juliana.jpg', 'Membro']
 ];
 
+type Mode = 'entrar' | 'criar' | 'esqueci';
+
 export function Login() {
   const [params] = useSearchParams();
   const next = params.get('next') || '/';
-  const isNew = params.get('novo') === '1';
+  const [mode, setMode] = useState<Mode>(params.get('novo') === '1' ? 'criar' : 'entrar');
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const [password, setPassword] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const redirect = appUrl(next);
-  const valid = /^\S+@\S+\.\S+$/.test(email.trim());
+  const mail = email.trim();
+  const validEmail = /^\S+@\S+\.\S+$/.test(mail);
+  const valid = validEmail && (mode === 'esqueci' || password.length >= 6);
   const { session } = useSession();
 
   const run = async (fn: () => Promise<void>) => {
@@ -35,52 +40,102 @@ export function Login() {
     }
   };
 
+  const submit = () =>
+    valid &&
+    run(async () => {
+      if (mode === 'entrar') {
+        await api.signInWithPassword(mail, password);
+      } else if (mode === 'criar') {
+        const { needsConfirmation } = await api.signUpWithPassword(mail, password, redirect);
+        if (needsConfirmation) setSent(`Mandamos um link de confirmação para ${mail}. Confirme só esta vez; depois é só entrar com e-mail e senha.`);
+      } else {
+        await api.sendPasswordReset(mail, appUrl('/nova-senha'));
+        setSent(`Mandamos um link para ${mail}. Abra e escolha sua senha.`);
+      }
+    });
+
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    setSent(null);
+    setError(null);
+  };
+
   if (session) return <Navigate to={next} replace />;
+
+  const title = mode === 'criar' ? 'Criar conta' : mode === 'esqueci' ? 'Criar ou trocar senha' : 'Entrar';
+  const intro =
+    mode === 'criar'
+      ? 'Escolha uma senha. Confirmamos seu e-mail só uma vez; depois é só entrar. Não precisa de clube: você começa pela garagem.'
+      : mode === 'esqueci'
+        ? 'Mandamos um link para o seu e-mail. Serve também se você só entrava pelo link e ainda não tem senha.'
+        : 'Entre com seu e-mail e senha, ou com o Google.';
+  const action = mode === 'criar' ? 'Criar conta' : mode === 'esqueci' ? 'Mandar link' : 'Entrar';
 
   return (
     <div className="page no-tabs" style={{ minHeight: '100dvh' }}>
       <NavBar solid left={<BackLink to="/boas-vindas" label="Voltar" />} />
       <div className="pad stack gap-12 enter" style={{ paddingTop: 20 }}>
-        <h1 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.025em' }}>{isNew ? 'Criar conta' : 'Entrar'}</h1>
-        <p className="muted" style={{ fontSize: 16, lineHeight: 1.45, marginBottom: 8 }}>
-          {sent ? `Mandamos um link para ${email.trim()}. Abra o e-mail neste celular para entrar.` : isNew
-            ? 'Sem senha e sem precisar de clube: use seu e-mail ou o Google. Você começa pela garagem e entra num clube quando quiser.'
-            : 'Sem senha: você recebe um link por e-mail ou entra com o Google. Se for a primeira vez, a conta é criada na hora.'}
-        </p>
+        <h1 style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.025em' }}>{title}</h1>
+        <p className="muted" style={{ fontSize: 16, lineHeight: 1.45, marginBottom: 8 }}>{sent ?? intro}</p>
 
         {!sent && (
-          <>
+          <form
+            className="stack gap-12"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
             <label htmlFor="email" className="visually-hidden">E-mail</label>
             <input
               id="email"
               className="field"
               type="email"
               inputMode="email"
-              autoComplete="email"
+              autoComplete={mode === 'criar' ? 'email' : 'username'}
               placeholder="seu@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && valid && run(async () => { await api.signInWithEmail(email.trim(), redirect); setSent(!demo); })}
             />
-            <button
-              className="btn lg"
-              disabled={!valid || busy}
-              onClick={() => run(async () => { await api.signInWithEmail(email.trim(), redirect); setSent(!demo); })}
-            >
+            {mode !== 'esqueci' && (
+              <>
+                <label htmlFor="password" className="visually-hidden">Senha</label>
+                <input
+                  id="password"
+                  className="field"
+                  type="password"
+                  autoComplete={mode === 'criar' ? 'new-password' : 'current-password'}
+                  placeholder={mode === 'criar' ? 'Senha (mínimo 6 caracteres)' : 'Senha'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </>
+            )}
+            <button type="submit" className="btn lg" disabled={!valid || busy}>
               <Icon name="mail" size={20} />
-              {busy ? 'Enviando…' : 'Receber link por e-mail'}
+              {busy ? 'Aguarde…' : action}
             </button>
-            <button className="btn lg card" style={{ color: 'var(--label)' }} disabled={busy} onClick={() => run(() => api.signInWithGoogle(redirect))}>
-              <Icon name="google" size={20} />
-              Continuar com o Google
-            </button>
-          </>
+          </form>
         )}
-        {sent && (
-          <button className="link-btn tap" onClick={() => setSent(false)}>
-            Usar outro e-mail
+
+        {!sent && mode !== 'esqueci' && (
+          <button className="btn lg card" style={{ color: 'var(--label)' }} disabled={busy} onClick={() => run(() => api.signInWithGoogle(redirect))}>
+            <Icon name="google" size={20} />
+            Continuar com o Google
           </button>
         )}
+
+        <div className="stack" style={{ gap: 4, alignItems: 'center' }}>
+          {mode === 'entrar' && !sent && (
+            <button className="link-btn tap" onClick={() => switchMode('esqueci')}>Esqueci a senha / ainda não tenho senha</button>
+          )}
+          {mode !== 'criar' && (
+            <button className="link-btn tap" onClick={() => switchMode('criar')}>Não tenho conta: criar agora</button>
+          )}
+          {mode !== 'entrar' && (
+            <button className="link-btn tap" onClick={() => switchMode('entrar')}>Já tenho conta: entrar</button>
+          )}
+        </div>
         <ErrorNote error={error} />
 
         {demo && (

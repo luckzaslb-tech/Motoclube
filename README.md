@@ -44,7 +44,7 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
 
    Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:
-   - **Email**: deixe ligado, com "magic link".
+   - **Email**: deixe ligado, com "Confirm email" ligado. A conta é com e-mail e senha: o e-mail de confirmação chega só quando a conta é criada (e quando a pessoa pede "Esqueci a senha").
    - **Google**: ligue e cole o Client ID e o Secret de um OAuth Client do Google Cloud (tipo "Web application"). No Google, a URL de redirecionamento autorizada é `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
 4. Em **Authentication → URL Configuration**: em Site URL, coloque o endereço onde o app vai ficar. Em Redirect URLs, coloque esse endereço com `/**` no fim, e `http://localhost:5173/**` para testar.
 5. Copie `apps/web/.env.example` para `apps/web/.env.local` e preencha com os dados de **Project Settings → API**:

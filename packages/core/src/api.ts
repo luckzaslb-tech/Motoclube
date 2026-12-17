@@ -56,6 +56,12 @@ export interface RoleApi {
   getSession(): Promise<Session | null>;
   onSessionChange(cb: (s: Session | null) => void): () => void;
   signInWithEmail(email: string, redirectTo: string): Promise<void>;
+  /** Cria a conta com senha. Se o servidor pede confirmação, manda o e-mail uma vez só. */
+  signUpWithPassword(email: string, password: string, redirectTo: string): Promise<{ needsConfirmation: boolean }>;
+  signInWithPassword(email: string, password: string): Promise<void>;
+  /** Manda um link para criar ou trocar a senha (serve também para quem só entrava por link). */
+  sendPasswordReset(email: string, redirectTo: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
   signInWithGoogle(redirectTo: string): Promise<void>;
   signOut(): Promise<void>;
 
