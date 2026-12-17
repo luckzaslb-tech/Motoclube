@@ -73,6 +73,8 @@ O primeiro usuário cria o clube em "Criar o clube" e vira presidente. Os outros
 
 ### Publicar
 
+No Cloudflare: `pnpm build` (lê as variáveis `VITE_*` do `apps/web/.env.local`) e, dentro de `apps/web`, `npx wrangler deploy`. A configuração está em `apps/web/wrangler.jsonc` (Worker `role-motoclube`, com as rotas caindo no `index.html`). No Supabase, em Authentication → URL Configuration, o endereço publicado precisa estar em Site URL e em Redirect URLs.
+
 Qualquer hospedagem de site estático serve (Vercel, Netlify, Cloudflare Pages). Use `pnpm build` como comando de build e `apps/web/dist` como pasta publicada. Configure as duas variáveis `VITE_SUPABASE_*` na hospedagem. Todas as rotas precisam cair no `index.html`, porque links como `/convite/LOBOS7` e `/familia/...` são abertos direto.
 
 ### Testar o banco localmente (opcional)

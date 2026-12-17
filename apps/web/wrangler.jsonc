@@ -1,0 +1,12 @@
+// Publicação no Cloudflare (Workers com arquivos estáticos).
+// Rode `pnpm build` antes: o build lê as variáveis VITE_* do .env.local.
+// Depois, nesta pasta: npx wrangler deploy
+{
+  "name": "role-motoclube",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Links como /convite/LOBOS7 e /familia/... abrem direto: tudo que não é arquivo cai no index.html.
+    "not_found_handling": "single-page-application"
+  }
+}
