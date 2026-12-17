@@ -5,6 +5,7 @@ import { FirstSteps } from '../components/FirstSteps';
 import { Icon } from '../components/Icon';
 import { InviteSheet } from '../components/InviteSheet';
 import { NextRideCard } from '../components/NextRideCard';
+import { PushPrompt } from '../components/PushPrompt';
 import { Avatar, CalBadge, Chevron, ClubBadge, NavBar, Photo } from '../components/ui';
 import { useCashSummary, useDues, useMemberMap, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
@@ -60,6 +61,7 @@ export function Clube() {
 
         <div style={{ marginTop: 20 }}>
           <FirstSteps />
+          <PushPrompt />
         </div>
 
         <CashCard
@@ -110,7 +112,7 @@ export function Clube() {
 
         <div className="h-section">
           <h2>Membros</h2>
-          <Link className="tap" to={isDirector ? '/painel' : '/clube/membros'}>Ver os {members.length}</Link>
+          <Link className="tap" to={isDirector ? '/painel' : '/clube/membros'}>{members.length === 1 ? 'Ver' : `Ver os ${members.length}`}</Link>
         </div>
       </div>
 

@@ -10,13 +10,19 @@ self.addEventListener('push', (event) => {
   }
   const title = data.title || 'Rolê';
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || '',
-      tag: data.tag,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      data: { url: data.url || '/' }
-    })
+    Promise.all([
+      self.registration.showNotification(title, {
+        body: data.body || '',
+        tag: data.tag,
+        // Mesmo tag (o mesmo rolê): troca o aviso antigo e vibra de novo.
+        renotify: !!data.tag,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        data: { url: data.url || '/' }
+      }),
+      // Com o app aberto, as telas buscam de novo.
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => list.forEach((c) => c.postMessage({ type: 'push', url: data.url || '/' })))
+    ])
   );
 });
 
@@ -27,8 +33,7 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const c of list) {
         if ('focus' in c) {
-          c.navigate(url);
-          return c.focus();
+          return c.focus().then((w) => (w || c).navigate(url));
         }
       }
       return self.clients.openWindow(url);

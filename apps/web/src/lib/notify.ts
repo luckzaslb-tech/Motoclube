@@ -1,4 +1,5 @@
-import { pendingCommutes, toYmd, type Commute } from '@role/core';
+import { DEFAULT_NOTIFY_PREFS, pendingCommutes, toYmd, type Commute, type NotifyPrefs } from '@role/core';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api';
@@ -34,6 +35,46 @@ export async function currentPushSubscription(): Promise<PushSubscription | null
   if (!pushAvailable()) return null;
   const reg = await navigator.serviceWorker.getRegistration();
   return (await reg?.pushManager.getSubscription()) ?? null;
+}
+
+/** Este aparelho está inscrito para receber push do servidor? */
+export async function isPushSubscribed(): Promise<boolean> {
+  return !!(await currentPushSubscription());
+}
+
+/**
+ * Avisos ligados neste aparelho: com servidor de push, precisa da inscrição;
+ * sem servidor (demo), basta a permissão (lembrete local do trajeto).
+ */
+export async function remindersOn(): Promise<boolean> {
+  if (notificationState() !== 'granted') return false;
+  return pushAvailable() ? isPushSubscribed() : true;
+}
+
+export const useNotifyPrefs = (me: string) =>
+  useQuery({ queryKey: ['notifyPrefs', me], queryFn: () => api.getNotifyPrefs(), placeholderData: DEFAULT_NOTIFY_PREFS });
+
+export const useSaveNotifyPrefs = (me: string) => {
+  const qc = useQueryClient();
+  return async (prefs: NotifyPrefs) => {
+    qc.setQueryData(['notifyPrefs', me], prefs);
+    try {
+      await api.saveNotifyPrefs(prefs);
+    } finally {
+      await qc.invalidateQueries({ queryKey: ['notifyPrefs', me] });
+    }
+  };
+};
+
+/**
+ * Push chegou com o app aberto: o service worker avisa e as telas buscam de
+ * novo (rolê novo, pedido, check-in de alguém...).
+ */
+export function listenForPush(qc: QueryClient) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+    if ((e.data as { type?: string } | null)?.type === 'push') void qc.invalidateQueries();
+  });
 }
 
 /**
@@ -90,6 +131,8 @@ const msUntil = (hhmm: string, now: Date) => {
  */
 export function useCommuteReminders(me: string) {
   const commutes = useCommutes(me);
+  const prefs = useNotifyPrefs(me);
+  const wanted = prefs.data?.commute !== false;
   const logs = useCommuteLogs(me);
   const navigate = useNavigate();
   const list = commutes.data ?? [];
@@ -97,7 +140,7 @@ export function useCommuteReminders(me: string) {
   const key = JSON.stringify([list.map((c) => [c.id, c.remindAt, c.active, c.days]), answered.length]);
 
   useEffect(() => {
-    if (notificationState() !== 'granted' || !commutes.isSuccess || !logs.isSuccess) return;
+    if (!wanted || notificationState() !== 'granted' || !commutes.isSuccess || !logs.isSuccess) return;
     const now = new Date();
     const today = toYmd(now);
     const timers = list
@@ -114,5 +157,5 @@ export function useCommuteReminders(me: string) {
       });
     return () => timers.forEach((t) => t && clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, commutes.isSuccess, logs.isSuccess]);
+  }, [key, wanted, commutes.isSuccess, logs.isSuccess]);
 }

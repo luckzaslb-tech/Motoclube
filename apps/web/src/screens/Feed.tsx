@@ -54,7 +54,15 @@ export function Feed() {
         )}
       </div>
 
-      {composing && <Composer onClose={() => setComposing(false)} rides={(rides.data ?? []).filter((r) => !isCancelled(r))} />}
+      {composing && (
+        <Composer
+          onClose={() => setComposing(false)}
+          rides={(rides.data ?? [])
+            // Foto é de rolê que já saiu: os mais recentes primeiro (a lista vem do mais antigo).
+            .filter((r) => !isCancelled(r) && Date.parse(r.startsAt) <= now.getTime())
+            .reverse()}
+        />
+      )}
     </div>
   );
 }

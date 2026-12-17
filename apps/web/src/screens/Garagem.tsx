@@ -67,7 +67,7 @@ export function Garagem() {
           <span>A garagem avisa quando trocar o óleo, lubrificar a corrente e pagar o IPVA, e mostra quanto a moto faz por litro e quanto você gasta com ela.</span>
           <button className="btn block" onClick={() => setOpen({ t: 'moto', moto: null })}>Cadastrar moto</button>
         </div>
-        {open?.t === 'moto' && <MotoSheet moto={null} count={0} onClose={close} />}
+        {open?.t === 'moto' && <MotoSheet moto={null} count={0} onClose={close} onCreated={setSelId} />}
       </div>
     );
   }
@@ -102,14 +102,14 @@ export function Garagem() {
 
       <LevelRow />
 
-      {open?.t === 'moto' && <MotoSheet moto={open.moto} count={garage.length} onClose={close} />}
+      {open?.t === 'moto' && <MotoSheet moto={open.moto} count={garage.length} onClose={close} onCreated={setSelId} />}
       {moto && open?.t === 'entry' && (
         <EntrySheet moto={moto} kind={open.kind} entry={open.entry} presetItems={open.items} odometerKm={maintenanceStatus(moto, entries.data ?? []).odometerKm} onClose={close} />
       )}
       {moto && open?.t === 'item' && (
         <ItemSheet moto={moto} status={open.status} onClose={close} onRegister={() => setOpen({ t: 'entry', kind: 'manutencao', items: [open.status.item] })} />
       )}
-      {open?.t === 'doc' && <DocSheet moto={moto} doc={open.doc} onClose={close} />}
+      {open?.t === 'doc' && <DocSheet moto={moto} doc={open.doc} docs={docs.data ?? []} onClose={close} />}
       {moto && open?.t === 'commute' && <CommuteSheet moto={moto} commute={open.commute} entries={entries.data ?? []} onClose={close} onHistory={open.commute ? () => setOpen({ t: 'commuteHistory', commute: open.commute! }) : undefined} />}
       {open?.t === 'commuteHistory' && <CommuteHistorySheet commute={open.commute} onClose={close} />}
       {moto && open?.t === 'odo' && <OdoSheet moto={moto} odometerKm={maintenanceStatus(moto, entries.data ?? []).odometerKm} onClose={close} />}

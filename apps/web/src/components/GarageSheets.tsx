@@ -22,11 +22,12 @@ import {
   type MotoDoc,
   type MotoEntry
 } from '@role/core';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { ITEM_ICON, KIND_LABEL, STATE_COLOR, STATE_LABEL, remainingText, shortDate, today } from '../lib/garage';
 import { enableReminders, notificationState } from '../lib/notify';
 import { useAnswerCommute, useCommuteLogs, useRefreshGarage } from '../lib/queries';
+import { scanDocPhoto } from '../lib/scanDoc';
 import { useMe } from '../lib/session';
 import { Icon } from './Icon';
 import { ErrorNote, Sheet, Switch } from './ui';
@@ -128,7 +129,7 @@ export function EntrySheet({
     );
 
   return (
-    <Sheet title={`${entry ? 'Editar' : 'Novo'} ${KIND_LABEL[kind].toLowerCase()}`} onClose={onClose}>
+    <Sheet title={`${entry ? 'Editar' : kind === 'manutencao' ? 'Nova' : 'Novo'} ${KIND_LABEL[kind].toLowerCase()}`} onClose={onClose}>
       {kind === 'manutencao' && (
         <div className="stack gap-8">
           <span className="caption tight" style={{ margin: '0 16px' }}>O que foi feito</span>
@@ -257,18 +258,69 @@ export function ItemSheet({ moto, status, onClose, onRegister }: { moto: Moto; s
 }
 
 /** IPVA, licenciamento, seguro, CNH ou outro documento com vencimento. */
-export function DocSheet({ moto, doc, onClose }: { moto: Moto | null; doc?: MotoDoc | null; onClose: () => void }) {
+export function DocSheet({ moto, doc, docs = [], onClose }: { moto: Moto | null; doc?: MotoDoc | null; docs?: MotoDoc[]; onClose: () => void }) {
   const { busy, error, run } = useAction(onClose);
   const [kind, setKind] = useState<DocKind>(doc?.kind ?? 'ipva');
   const [title, setTitle] = useState(doc?.title ?? '');
   const [due, setDue] = useState(doc?.dueDate ?? '');
   const [note, setNote] = useState(doc?.note ?? '');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState<number | null>(null);
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const scan = async (file: File) => {
+    setScanning(0);
+    setScanMsg(null);
+    try {
+      const r = await scanDocPhoto(file, setScanning);
+      if (r.kind) setKind(r.kind);
+      if (r.dueDate) setDue(r.dueDate);
+      if (r.note && !note.trim()) setNote(r.note);
+      const label = r.kind ? DOC_KINDS.find(([k]) => k === r.kind)?.[1] : null;
+      if (!r.kind && !r.dueDate) setScanMsg({ ok: false, text: 'Não consegui ler o documento. Tente de novo com boa luz, sem reflexo e com ele inteiro na foto.' });
+      else if (!r.dueDate) setScanMsg({ ok: false, text: `Li ${label ?? 'o documento'}, mas não achei o vencimento. Escolha a data abaixo.` });
+      else setScanMsg({ ok: true, text: `Preenchido pela foto${label ? `: ${label}` : ''}, vence ${shortDate(r.dueDate)}. Confira antes de salvar.` });
+    } catch {
+      setScanMsg({ ok: false, text: 'Não deu para ler a foto agora. Confira a internet (na primeira vez o leitor é baixado) e tente de novo.' });
+    } finally {
+      setScanning(null);
+    }
+  };
+  // Documento novo de um tipo que já existe (renovou o seguro, pagou o IPVA do ano
+  // seguinte): atualiza o que já está lá em vez de criar um segundo.
+  const same =
+    !doc && kind !== 'outro' ? docs.find((d) => d.kind === kind && (kind === 'cnh' || d.motoId === (moto?.id ?? null))) : undefined;
+  const kindLabel = DOC_KINDS.find(([k]) => k === kind)?.[1] ?? 'Documento';
   const save = () =>
     run(() =>
-      api.saveDoc({ id: doc?.id ?? null, motoId: kind === 'cnh' ? null : (doc?.motoId ?? moto?.id ?? null), kind, title: title.trim() || null, dueDate: due, note: note.trim() || null })
+      api.saveDoc({
+        id: doc?.id ?? same?.id ?? null,
+        motoId: kind === 'cnh' ? null : (doc?.motoId ?? moto?.id ?? null),
+        kind,
+        title: title.trim() || null,
+        dueDate: due,
+        note: note.trim() || same?.note || null
+      })
     );
   return (
     <Sheet title={doc ? 'Editar documento' : 'Novo documento'} onClose={onClose}>
+      <button type="button" className="btn fill tinted block" disabled={busy || scanning != null} onClick={() => fileRef.current?.click()}>
+        <Icon name="camera" size={20} />
+        {scanning != null ? `Lendo o documento… ${scanning}%` : doc ? 'Escanear o documento novo' : 'Escanear foto do documento'}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (f) void scan(f);
+        }}
+      />
+      <p className="footnote" role="status" style={{ margin: '-6px 16px 0', ...(scanMsg && !scanMsg.ok ? { color: STATE_COLOR.perto } : {}) }}>
+        {scanMsg?.text ?? 'Tire uma foto da CNH, do CRLV, da guia do IPVA ou da apólice e o app preenche. A foto fica só no seu celular.'}
+      </p>
       <div className="chip-pick" role="radiogroup" aria-label="Tipo de documento">
         {DOC_KINDS.map(([k, label]) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} className="chip tap" onClick={() => setKind(k)}>
@@ -292,9 +344,15 @@ export function DocSheet({ moto, doc, onClose }: { moto: Moto | null; doc?: Moto
       <p className="footnote" style={{ margin: '-6px 16px 0' }}>
         {kind === 'cnh' ? 'A CNH é sua, vale para todas as motos.' : moto ? `Da ${moto.nickname ?? moto.model}.` : ''} O app avisa 30 dias antes.
       </p>
+      {same && (
+        <p className="footnote" role="status" style={{ margin: '-6px 16px 0', color: STATE_COLOR.perto }}>
+          {kind === 'cnh' ? 'Você já tem' : `A ${moto?.nickname ?? moto?.model ?? 'moto'} já tem`} {kindLabel} com vencimento em{' '}
+          {shortDate(same.dueDate)}. Ao salvar, o vencimento muda para a data nova.
+        </p>
+      )}
       <ErrorNote error={error} />
       <button className="btn block lg" disabled={busy || !due} onClick={save}>
-        {busy ? 'Salvando…' : 'Salvar'}
+        {busy ? 'Salvando…' : same ? `Atualizar ${kindLabel}` : 'Salvar'}
       </button>
       {doc && <DeleteRow label="Apagar documento" busy={busy} onConfirm={() => run(() => api.deleteDoc(doc.id))} />}
     </Sheet>

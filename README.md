@@ -41,7 +41,8 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
    - `20261216200000_push_and_badge.sql`: push do lembrete e cor do escudo do clube;
    - `20261217000000_membros_e_correcoes.sql`: cargos, tirar e sair do clube, apagar conta, editar e apagar post e comentário, desfazer check-in;
    - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube;
-   - `20261219000000_family_view_coords.sql`: coordenadas das paradas na página da família (mapa de verdade).
+   - `20261219000000_family_view_coords.sql`: coordenadas das paradas na página da família (mapa de verdade);
+   - `20261220000000_avisos_e_checkin_offline.sql`: avisos do clube por push (fila, preferências, gatilhos) e check-in feito sem sinal.
 
    Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:
@@ -70,6 +71,16 @@ Sem isto o lembrete do trajeto fixo só aparece com o app aberto ou em segundo p
    supabase functions deploy commute-reminders
    ```
 4. Ligue as extensões **pg_cron** e **pg_net** (Database → Extensions), guarde no **Vault** os segredos `project_url` (https://SEU-PROJETO.supabase.co) e `service_role_key`, e rode o `cron.schedule` que está comentado no fim de `20261216200000_push_and_badge.sql`. A função roda a cada 10 minutos e só avisa uma vez por dia por trajeto.
+### Avisos do clube por push
+
+Precisa do passo anterior pronto (chaves VAPID, Vault, pg_cron e pg_net). Avisa rolê novo, remarcado e cancelado, 2 h antes da saída (para quem vai ou talvez), pedido para entrar e "Já paguei" (para a diretoria) e pedido aprovado (para a pessoa). Cada um escolhe o que recebe em Perfil → Ajustes.
+
+1. Rode a migração `20261220000000_avisos_e_checkin_offline.sql`.
+2. Publique a função: `supabase functions deploy club-push` (com "Verify JWT" ligado; usa os mesmos segredos VAPID).
+3. Rode o `cron.schedule` comentado no fim da migração. A função roda a cada minuto.
+
+Os gatilhos do banco põem os avisos numa fila (`push_outbox`), um por pessoa, e a função manda. Sem a função publicada a fila só acumula; avisos com mais de 12 h não saem mais.
+
 O primeiro usuário cria o clube em "Criar o clube" e vira presidente. Os outros entram pelo link ou QR do convite.
 
 ### Publicar
@@ -86,6 +97,8 @@ Qualquer hospedagem de site estático serve (Vercel, Netlify, Cloudflare Pages).
 - membro não corrige presença nem se promove;
 - a página da família funciona sem conta e expira quando o rolê termina;
 - o km só conta depois do fim do rolê.
+
+`supabase/tests/avisos.sql` (depois de todas as migrações) mostra quem recebe cada aviso e testa o check-in enviado depois, sem sinal.
 
 ```bash
 createdb role_test
@@ -106,5 +119,8 @@ psql role_test -f supabase/tests/smoke.sql
 - **Corrigir:** quem publicou edita a legenda (aparece "editado"); quem publicou ou um diretor apaga post e comentário. O check-in pode ser desfeito enquanto o rolê não termina, e o post dele sai do feed.
 - **Mensalidade e caixa:** o app só registra; o dinheiro vai para o Pix do clube. A diretoria define valor, vencimento (dia 1 a 28) e chave Pix. O membro toca em "Já paguei" e a diretoria confirma (ou marca direto). Só a diretoria vê quem pagou; todo membro vê o saldo e os lançamentos. Saldo = mensalidades confirmadas + entradas − saídas. Valores em centavos.
 - **Navegar:** a página do rolê abre a rota no Google Maps (saída, até 9 paradas e chegada) e o Waze até a próxima parada (o ponto de encontro antes da saída; depois, a parada seguinte ao seu último check-in).
+- **Avisos:** quem causou o aviso não recebe. Rolê novo, remarcado e cancelado vão para os membros que não marcaram "Não vou"; o lembrete 2 h antes vai para quem marcou Vou ou Talvez (rolê criado menos de 3 h antes não tem lembrete). Pedido aprovado sempre avisa.
+- **Sem sinal:** o "Cheguei" sem internet fica guardado no aparelho com a hora do toque e vai sozinho quando o sinal volta. O servidor aceita essa hora se ela cair dentro do rolê e tiver até 24 h. O último roteiro, a lista de rolês e os membros abrem sem internet com o que foi visto por último. Ao sair da conta, as cópias são apagadas.
+- **Chegada pelo GPS:** com "Avisar quando eu chegar" ligado e o app aberto, a 250 m de uma parada o app vibra e sugere o "Cheguei". Não faz check-in sozinho.
 - **Página da família:** mostra o roteiro, os horários previstos e as paradas em que o piloto tocou em "Cheguei". Não precisa de conta. Para de funcionar quando o rolê termina ou é encerrado.
 - **Entrar no clube:** pelo link ou QR do convite. Se o clube aprova quem entra, a pessoa espera um diretor.

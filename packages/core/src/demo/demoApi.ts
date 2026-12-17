@@ -5,7 +5,7 @@ import { isFinished, kmCredits as computeCredits, rideWindow } from '../rides';
 import { cashSummary as computeCash } from '../finance';
 import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
 import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
-import type { CashEntry, Checkin, Club, ClubRules, Member, Membership, Post, Ride, RsvpStatus } from '../types';
+import { DEFAULT_NOTIFY_PREFS, type CashEntry, type Checkin, type Club, type ClubRules, type Member, type Membership, type NotifyPrefs, type Post, type Ride, type RsvpStatus } from '../types';
 import { buildSeed, DEMO_VERSION, type DemoDb } from './seed';
 
 export interface KeyValueStore {
@@ -302,6 +302,13 @@ export class DemoApi implements RoleApi {
   // No demo não há servidor para mandar push; o lembrete fica no app.
   async savePushSubscription(_sub: PushSubscriptionInput) {}
   async deletePushSubscription(_endpoint: string) {}
+  private prefs = new Map<string, NotifyPrefs>();
+  async getNotifyPrefs(): Promise<NotifyPrefs> {
+    return { ...(this.prefs.get(this.me()) ?? DEFAULT_NOTIFY_PREFS) };
+  }
+  async saveNotifyPrefs(prefs: NotifyPrefs) {
+    this.prefs.set(this.me(), { ...prefs });
+  }
 
   async deleteAccount() {
     const me = this.me();
@@ -705,16 +712,18 @@ export class DemoApi implements RoleApi {
     r.closedAt = this.now().toISOString();
     this.save();
   }
-  async checkin(rideId: string, stopId: string): Promise<Checkin> {
+  async checkin(rideId: string, stopId: string, at?: string): Promise<Checkin> {
     const me = this.me();
     const r = this.ride(rideId);
     this.requireMember(r.clubId);
-    if (r.closedAt) throw new DemoError('O check-in só vale durante o rolê.');
+    // Sem sinal, o app manda depois com a hora do toque; vale se o toque foi antes de encerrar.
+    const when = at && new Date(at) < this.now() ? new Date(at) : this.now();
+    if (r.closedAt && when >= new Date(r.closedAt)) throw new DemoError('O check-in só vale durante o rolê.');
     const stop = r.stops.find((s) => s.id === stopId);
     if (!stop) throw new DemoError('Parada não encontrada.');
     const existing = this.db.checkins.find((c) => c.rideId === rideId && c.stopId === stopId && c.userId === me);
     if (existing) return existing;
-    const ck: Checkin = { id: uid(), rideId, stopId, userId: me, at: this.now().toISOString() };
+    const ck: Checkin = { id: uid(), rideId, stopId, userId: me, at: when.toISOString() };
     this.db.checkins.push(ck);
     this.db.posts.push({
       id: uid(),

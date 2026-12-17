@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Tour } from './components/Tour';
 import { Loading, TabBar } from './components/ui';
@@ -43,14 +43,30 @@ function ClubGuard({ children }: { children?: ReactNode }) {
 }
 
 function Tabs() {
-  const { club } = useSession();
   return (
     <>
       <Outlet />
       <TabBar />
-      {club && <Tour />}
     </>
   );
+}
+
+/**
+ * O tour passa por abas que ficam em guardas diferentes (clube x conta): fica
+ * fora das rotas para não desmontar (e recomeçar do zero) ao trocar de aba.
+ */
+const TAB_PATHS = ['/clube', '/roles', '/feed', '/garagem', '/perfil'];
+
+function ClubTour() {
+  const { session, club } = useSession();
+  const { pathname } = useLocation();
+  const onTab = TAB_PATHS.includes(pathname);
+  // Só começa numa aba: um link direto (rolê, painel) não é desviado para o tour.
+  const [armed, setArmed] = useState(onTab);
+  useEffect(() => {
+    if (onTab) setArmed(true);
+  }, [onTab]);
+  return session && club && armed ? <Tour /> : null;
 }
 
 /** Telas pessoais (garagem, perfil): basta ter conta, com ou sem clube. */
@@ -98,6 +114,7 @@ export function App() {
           <Route path="/perfil/editar" element={<AccountGuard><PerfilEditar /></AccountGuard>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <ClubTour />
       </div>
     </BrowserRouter>
   );

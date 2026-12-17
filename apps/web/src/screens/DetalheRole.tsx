@@ -8,6 +8,8 @@ import { RouteMap } from '../components/RouteMap';
 import { Timeline } from '../components/Timeline';
 import { Avatar, ErrorNote, Faces, NavBar, Photo, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { api, appUrl } from '../lib/api';
+import { geoSupported, gpsCheckinOn, setGpsCheckin, useArrivedStop } from '../lib/nearby';
+import { isNetworkError, queueCheckin, unqueueCheckin, useQueuedCheckins, withTimeout } from '../lib/offline';
 import { useMemberMap, useRide, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
 import { useClub } from '../lib/session';
@@ -64,6 +66,14 @@ export function DetalheRole() {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [undoing, setUndoing] = useState<string | null>(null);
+  const [gps, setGps] = useState(gpsCheckinOn);
+  const queued = useQueuedCheckins(id, me);
+  const queuedIds = new Set(queued.map((c) => c.stopId));
+  const rd = ride.data;
+  const gpsWanted =
+    gps && !!rd && isLive(rd) && rd.checkinsEnabled && rd.rsvps.some((x) => x.userId === me && x.status === 'vou');
+  const doneIds = new Set([...(rd?.checkins ?? []).filter((c) => c.userId === me).map((c) => c.stopId), ...queuedIds]);
+  const arrival = useArrivedStop((rd?.stops ?? []).filter((s) => !doneIds.has(s.id)), gpsWanted);
 
   if (ride.isLoading) return <div className="page no-tabs" style={{ paddingTop: 0 }}><span className="skel" style={{ height: 380, borderRadius: 0 }} /><div style={{ marginTop: 16 }}><Skeleton inset hero={false} rows={4} /></div></div>;
   const r = ride.data;
@@ -86,7 +96,7 @@ export function DetalheRole() {
   const maybe = r.rsvps.filter((x) => x.status === 'talvez');
   const organizer = map.get(r.createdBy);
   const canManage = r.createdBy === me || isDirector;
-  const myCheckins = new Map(r.checkins.filter((c) => c.userId === me).map((c) => [c.stopId, c.at]));
+  const myCheckins = new Map([...r.checkins.filter((c) => c.userId === me).map((c) => [c.stopId, c.at] as const), ...queued.map((c) => [c.stopId, c.at] as const)]);
   const canCheckin = live && r.checkinsEnabled && mine?.status === 'vou';
   const familyOn = r.familyLinkEnabled && club.club.rules.familyLinks && !finished;
   const person = (uid: string) => ({ name: map.get(uid)?.profile.name ?? '?', url: map.get(uid)?.profile.avatarUrl ?? null });
@@ -105,6 +115,27 @@ export function DetalheRole() {
       if (msg) toast.show(msg);
     } catch (e) {
       setError(e);
+    }
+  };
+  /** "Cheguei": sem sinal (ou com sinal fraco demais), entra na fila e vai sozinho depois. */
+  const doCheckin = async (stopId: string, name: string) => {
+    setError(null);
+    const item = { rideId: r.id, stopId, userId: me, at: new Date().toISOString() };
+    if (!navigator.onLine) {
+      queueCheckin(item);
+      toast.show(`Sem sinal: o check-in em ${name} vai quando a internet voltar`);
+      return;
+    }
+    try {
+      // Com sinal, vale a hora do servidor; a hora do toque só vai no envio da fila.
+      await withTimeout(api.checkin(r.id, stopId), 12_000);
+      refresh();
+      toast.show(`Check-in em ${name}`);
+    } catch (e) {
+      if (isNetworkError(e)) {
+        queueCheckin(item);
+        toast.show(`Sinal fraco: o check-in em ${name} vai quando a internet voltar`);
+      } else setError(e);
     }
   };
   const answer = (s: RsvpStatus) => {
@@ -218,6 +249,16 @@ export function DetalheRole() {
           <Big k="Estrada" v={ROAD[r.roadType]} />
         </div>
 
+        {queued.length > 0 && (
+          <section aria-label="Check-in esperando sinal" className="card r18 p16" style={{ display: 'flex', gap: 12, alignItems: 'center', boxShadow: 'inset 0 0 0 1.5px var(--maybe)' }}>
+            <Icon name="wifiOff" size={22} style={{ color: 'var(--maybe)', flexShrink: 0 }} />
+            <span className="stack" style={{ gap: 2 }}>
+              <strong style={{ fontSize: 15 }}>{fmt.plural(queued.length, 'check-in esperando sinal', 'check-ins esperando sinal')}</strong>
+              <span className="muted" style={{ fontSize: 14, lineHeight: 1.4 }}>Ficou guardado com a hora em que você tocou. Vai sozinho quando a internet voltar.</span>
+            </span>
+          </section>
+        )}
+
         <section aria-label="Rota e paradas" className="card r18">
           <RouteMap stops={r.stops} label={`Rota de ${routeLabel(r)} com ${midStops(r).length} paradas`} />
           <Timeline
@@ -249,7 +290,10 @@ export function DetalheRole() {
                       style={{ background: 'var(--red)', fontSize: 14 }}
                       onClick={() => {
                         setUndoing(null);
-                        act(() => api.undoCheckin(r.id, s.id), 'Check-in desfeito');
+                        if (queuedIds.has(s.id)) {
+                          unqueueCheckin(r.id, s.id, me);
+                          toast.show('Check-in desfeito');
+                        } else act(() => api.undoCheckin(r.id, s.id), 'Check-in desfeito');
                       }}
                     >
                       Desfazer
@@ -262,16 +306,22 @@ export function DetalheRole() {
                     className="tap"
                     disabled={!live}
                     onClick={() => setUndoing(s.id)}
-                    aria-label={live ? `Check-in às ${fmt.time(at)}. Tocar para desfazer` : undefined}
-                    style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--go)', fontSize: 15, fontWeight: 600, border: 0, background: 'none', padding: 0, font: 'inherit' }}
+                    aria-label={
+                      queuedIds.has(s.id)
+                        ? `Check-in às ${fmt.time(at)}, esperando sinal para enviar. Tocar para desfazer`
+                        : live
+                          ? `Check-in às ${fmt.time(at)}. Tocar para desfazer`
+                          : undefined
+                    }
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, color: queuedIds.has(s.id) ? 'var(--maybe)' : 'var(--go)', fontSize: 15, fontWeight: 600, border: 0, background: 'none', padding: 0, font: 'inherit' }}
                   >
-                    <Icon name="check" size={16} />
+                    <Icon name={queuedIds.has(s.id) ? 'clock' : 'check'} size={16} />
                     {fmt.time(at)}
                   </button>
                 );
               if (canCheckin)
                 return (
-                  <button className="btn pill" style={{ background: 'var(--go)', fontSize: 14 }} onClick={() => act(() => api.checkin(r.id, s.id), `Check-in em ${s.name}`)}>
+                  <button className="btn pill" style={{ background: 'var(--go)', fontSize: 14 }} onClick={() => void doCheckin(s.id, s.name)}>
                     Cheguei
                   </button>
                 );
@@ -297,6 +347,31 @@ export function DetalheRole() {
                   <span className="row-title">Check-in nas paradas</span>
                   <span className="row-sub">{canCheckin ? 'Toque em Cheguei em cada parada' : 'No dia, toque em Cheguei ao chegar em cada parada'}</span>
                 </span>
+              </div>
+            )}
+            {r.checkinsEnabled && geoSupported() && r.stops.some((s) => s.lat != null && s.lon != null) && (
+              <div className="row row-sep" style={{ minHeight: 56 }}>
+                <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+                  <Icon name="navigate" size={16} />
+                </span>
+                <label htmlFor="gps-cheguei" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+                  <span className="row-title">Avisar quando eu chegar</span>
+                  <span className="row-sub">
+                    {arrival.state === 'denied'
+                      ? 'Localização bloqueada nos ajustes do celular'
+                      : gps && arrival.state === 'waiting'
+                        ? 'Procurando o GPS…'
+                        : 'Com o app aberto, o GPS sugere o Cheguei em cada parada'}
+                  </span>
+                </label>
+                <Switch
+                  id="gps-cheguei"
+                  checked={gps}
+                  onChange={(v) => {
+                    setGpsCheckin(v);
+                    setGps(v);
+                  }}
+                />
               </div>
             )}
             {familyOn && (
@@ -369,7 +444,7 @@ export function DetalheRole() {
       {cancelling && (
         <Sheet title="Cancelar rolê" onClose={() => setCancelling(false)}>
           <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>
-            {r.title} sai dos próximos rolês, ninguém ganha km por ele e o clube recebe um aviso no feed.
+            {r.title} fica como cancelado na agenda, ninguém ganha km por ele e o clube recebe um aviso no celular.
             {going.length > 0 ? ` ${fmt.plural(going.length, 'pessoa tinha', 'pessoas tinham')} confirmado.` : ''} Não dá para desfazer.
           </p>
           <label htmlFor="motivo" className="visually-hidden">Motivo</label>
@@ -399,6 +474,15 @@ export function DetalheRole() {
 
       {!finished && (
         <div className="bottom-bar">
+          {canCheckin && arrival.stop && (
+            <div className="pop" role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
+              <Icon name="pinCheck" size={20} style={{ color: 'var(--go)', flexShrink: 0 }} />
+              <span className="grow" style={{ fontSize: 15, fontWeight: 600 }}>Chegou em {arrival.stop.name}?</span>
+              <button className="btn pill" style={{ background: 'var(--go)', fontSize: 14 }} onClick={() => arrival.stop && void doCheckin(arrival.stop.id, arrival.stop.name)}>
+                Cheguei
+              </button>
+            </div>
+          )}
           {!status && (
             <>
               <span className="center" style={{ fontSize: 15, fontWeight: 600 }}>Você vai nesse rolê?</span>

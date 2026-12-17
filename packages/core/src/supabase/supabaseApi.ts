@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
+import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from '../types';
 import { rideWindow } from '../rides';
 import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
 import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
@@ -376,6 +377,19 @@ export class SupabaseApi implements RoleApi {
   async deletePushSubscription(endpoint: string) {
     must(await this.client.from('push_subscriptions').delete().eq('endpoint', endpoint));
   }
+  async getNotifyPrefs(): Promise<NotifyPrefs> {
+    const userId = await this.uid();
+    const r = must(await this.client.from('notify_prefs').select('rides, club, commute').eq('user_id', userId).maybeSingle());
+    return r ? { rides: r.rides, club: r.club, commute: r.commute } : { ...DEFAULT_NOTIFY_PREFS };
+  }
+  async saveNotifyPrefs(prefs: NotifyPrefs) {
+    const userId = await this.uid();
+    must(
+      await this.client
+        .from('notify_prefs')
+        .upsert({ user_id: userId, rides: prefs.rides, club: prefs.club, commute: prefs.commute, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    );
+  }
 
   async deleteAccount() {
     must(await this.client.rpc('delete_account'));
@@ -527,8 +541,8 @@ export class SupabaseApi implements RoleApi {
   async closeRide(rideId: string) {
     must(await this.client.from('rides').update({ closed_at: new Date().toISOString() }).eq('id', rideId));
   }
-  async checkin(rideId: string, stopId: string) {
-    return toCheckin(must(await this.client.rpc('checkin', { p_ride: rideId, p_stop: stopId })) as Row);
+  async checkin(rideId: string, stopId: string, at?: string) {
+    return toCheckin(must(await this.client.rpc('checkin', at ? { p_ride: rideId, p_stop: stopId, p_at: at } : { p_ride: rideId, p_stop: stopId })) as Row);
   }
   async undoCheckin(rideId: string, stopId: string) {
     must(await this.client.rpc('undo_checkin', { p_ride: rideId, p_stop: stopId }));

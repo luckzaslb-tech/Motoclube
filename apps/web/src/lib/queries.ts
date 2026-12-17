@@ -2,9 +2,10 @@ import { careAlerts, pendingCommutes, type Member, type RsvpStatus } from '@role
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { offlineCopy } from './offline';
 
 export const useMembers = (clubId: string, status: 'ativo' | 'pendente' = 'ativo') =>
-  useQuery({ queryKey: ['members', clubId, status], queryFn: () => api.listMembers(clubId, status) });
+  useQuery({ queryKey: ['members', clubId, status], queryFn: () => offlineCopy(`members.${clubId}.${status}`, () => api.listMembers(clubId, status)) });
 
 /** Mapa userId → membro, para mostrar nome e foto em qualquer lugar. */
 export const useMemberMap = (clubId: string) => {
@@ -14,9 +15,9 @@ export const useMemberMap = (clubId: string) => {
 };
 
 export const useRides = (clubId: string | null) =>
-  useQuery({ queryKey: ['rides', clubId], queryFn: () => api.listRides(clubId!), enabled: !!clubId });
+  useQuery({ queryKey: ['rides', clubId], queryFn: () => offlineCopy(`rides.${clubId}`, () => api.listRides(clubId!)), enabled: !!clubId });
 
-export const useRide = (rideId: string) => useQuery({ queryKey: ['ride', rideId], queryFn: () => api.getRide(rideId) });
+export const useRide = (rideId: string) => useQuery({ queryKey: ['ride', rideId], queryFn: () => offlineCopy(`ride.${rideId}`, () => api.getRide(rideId)) });
 
 export const usePosts = (clubId: string) => useQuery({ queryKey: ['posts', clubId], queryFn: () => api.listPosts(clubId) });
 

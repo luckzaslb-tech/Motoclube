@@ -305,3 +305,15 @@ export interface KmCredit {
   km: number;
   date: string;
 }
+
+/** Avisos por push que a pessoa quer receber. */
+export interface NotifyPrefs {
+  /** Rolê novo, remarcado, cancelado e o lembrete antes da saída. */
+  rides: boolean;
+  /** Pedidos para entrar e "Já paguei" (para a diretoria). */
+  club: boolean;
+  /** Lembrete do trajeto fixo. */
+  commute: boolean;
+}
+
+export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { rides: true, club: true, commute: true };

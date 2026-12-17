@@ -14,6 +14,7 @@ import type {
   Member,
   Membership,
   Moto,
+  NotifyPrefs,
   MotoDoc,
   MotoEntry,
   Post,
@@ -96,6 +97,9 @@ export interface RoleApi {
   /** Guarda o aparelho para receber lembretes com o app fechado. */
   savePushSubscription(sub: PushSubscriptionInput): Promise<void>;
   deletePushSubscription(endpoint: string): Promise<void>;
+  /** Que avisos a pessoa quer receber. Sem nada salvo, todos ligados. */
+  getNotifyPrefs(): Promise<NotifyPrefs>;
+  saveNotifyPrefs(prefs: NotifyPrefs): Promise<void>;
   /** Apaga a conta e tudo o que é da pessoa. Presidente passa a presidência antes. */
   deleteAccount(): Promise<void>;
 
@@ -132,7 +136,8 @@ export interface RoleApi {
   setRsvp(rideId: string, status: RsvpStatus): Promise<void>;
   setAttendance(rideId: string, userId: string, attended: boolean | null): Promise<void>;
   closeRide(rideId: string): Promise<void>;
-  checkin(rideId: string, stopId: string): Promise<Checkin>;
+  /** `at`: hora em que o piloto tocou, para o check-in feito sem sinal e enviado depois. */
+  checkin(rideId: string, stopId: string, at?: string): Promise<Checkin>;
   /** Desfaz o próprio check-in enquanto o rolê não termina. */
   undoCheckin(rideId: string, stopId: string): Promise<void>;
   kmCredits(clubId: string): Promise<KmCredit[]>;

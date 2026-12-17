@@ -2,6 +2,7 @@ import type { Club, Membership, Session } from '@role/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
+import { clearOfflineData, offlineCopy } from './offline';
 
 interface SessionState {
   ready: boolean;
@@ -31,6 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setReady(true);
     });
     const off = api.onSessionChange((s) => {
+      if (!s) clearOfflineData();
       setSession(s);
       setReady(true);
       qc.invalidateQueries();
@@ -43,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const memberships = useQuery({
     queryKey: ['memberships', session?.userId],
-    queryFn: () => api.myMemberships(),
+    queryFn: () => offlineCopy(`memberships.${session?.userId}`, () => api.myMemberships()),
     enabled: !!session
   });
 

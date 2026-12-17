@@ -1,4 +1,4 @@
-import { fmt, isFinished, levelFor, memberStats, mustTransferBeforeLeaving, ranking } from '@role/core';
+import { DEFAULT_NOTIFY_PREFS, fmt, isFinished, levelFor, memberStats, mustTransferBeforeLeaving, ranking, type NotifyPrefs } from '@role/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { ConfirmSheet } from '../components/Sheets';
@@ -6,10 +6,10 @@ import { CreateClubSheet } from './CreateClubSheet';
 import { Icon } from '../components/Icon';
 import { NextRideCard } from '../components/NextRideCard';
 import { Avatar, Chevron, NavBar, Photo, Segmented, Switch, useToast } from '../components/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, appUrl, demo } from '../lib/api';
 import { useKmCredits, useMemberMap, useMotos, useProfile, useRides, useRsvp } from '../lib/queries';
-import { disableReminders, enableReminders, notificationState } from '../lib/notify';
+import { disableReminders, enableReminders, notificationState, pushAvailable, remindersOn, useNotifyPrefs, useSaveNotifyPrefs } from '../lib/notify';
 import { shareOrCopy } from '../lib/share';
 import { TEXT_SIZES, useTextSize } from '../lib/textSize';
 import { useClub, useMe, useSession } from '../lib/session';
@@ -356,22 +356,37 @@ function NextRide({ ride, me, clubId, onCopied, familyOn }: { ride: NonNullable<
   );
 }
 
-/** Ajustes do aparelho: tamanho do texto e lembretes. */
+/** Ajustes do aparelho: tamanho do texto e avisos. */
 /** O tour é do clube; sem clube não aparece. */
 function Ajustes({ tour = true }: { tour?: boolean }) {
   const [size, setSize] = useTextSize();
+  const { me, club, isDirector } = useMe();
   const [notif, setNotif] = useState(notificationState);
+  const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
-  const on = notif === 'granted';
+  const prefs = useNotifyPrefs(me);
+  const savePrefs = useSaveNotifyPrefs(me);
+  const server = pushAvailable();
+  useEffect(() => {
+    void remindersOn().then(setOn);
+  }, []);
   const toggle = async (v: boolean) => {
     setBusy(true);
     try {
       if (v) setNotif(await enableReminders());
       else await disableReminders();
+      setOn(await remindersOn());
     } finally {
       setBusy(false);
     }
   };
+  const p = prefs.data ?? DEFAULT_NOTIFY_PREFS;
+  const kinds: Array<[keyof NotifyPrefs, string, string]> = [
+    ...(server && club ? [['rides', 'Rolês do clube', 'Rolê novo, remarcado, cancelado e 2 h antes da saída'] as [keyof NotifyPrefs, string, string]] : []),
+    ...(server && isDirector ? [['club', 'Pedidos e mensalidade', 'Quem pediu para entrar e quem avisou que pagou'] as [keyof NotifyPrefs, string, string]] : []),
+    ['commute', 'Lembrete do trajeto', 'Pergunta no fim do dia se você rodou']
+  ];
+  const sep = { boxShadow: 'inset 0 0.5px 0 var(--sep)' };
   return (
     <>
       <h2 className="caption">Ajustes</h2>
@@ -384,15 +399,27 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
           <Segmented label="Tamanho do texto" value={size} onChange={setSize} options={TEXT_SIZES} />
         </div>
         {notif !== 'unsupported' && (
-          <div className="row" style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
-            <span className="icon-tile" style={{ background: '#475569' }}><Icon name="road" size={17} strokeWidth={2} /></span>
-            <label htmlFor="notif-trajeto" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
-              <span className="row-title">Lembrete do trajeto</span>
-              <span className="row-sub">{notif === 'denied' ? 'Bloqueado nos ajustes do celular' : 'Pergunta no fim do dia se você rodou'}</span>
+          <div className="row" style={{ minHeight: 60, gap: 12, ...sep }}>
+            <span className="icon-tile" style={{ background: '#475569' }}><Icon name="bell" size={17} strokeWidth={2} /></span>
+            <label htmlFor="notif" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Avisos no celular</span>
+              <span className="row-sub">
+                {notif === 'denied' ? 'Bloqueado nos ajustes do celular' : server ? 'Chegam mesmo com o app fechado' : 'Com o app aberto ou em segundo plano'}
+              </span>
             </label>
-            {notif === 'denied' ? null : <Switch id="notif-trajeto" checked={on} onChange={(v) => void toggle(v)} disabled={busy} />}
+            {notif === 'denied' ? null : <Switch id="notif" checked={on} onChange={(v) => void toggle(v)} disabled={busy} />}
           </div>
         )}
+        {on &&
+          kinds.map(([k, title, sub]) => (
+            <div key={k} className="row" style={{ minHeight: 56, gap: 12, paddingLeft: 60, ...sep }}>
+              <label htmlFor={`notif-${k}`} className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+                <span className="row-title">{title}</span>
+                <span className="row-sub">{sub}</span>
+              </label>
+              <Switch id={`notif-${k}`} checked={p[k]} onChange={(v) => void savePrefs({ ...p, [k]: v })} />
+            </div>
+          ))}
         {tour && <button className="row" onClick={startTour} style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
           <span className="icon-tile" style={{ background: 'var(--tint)' }}><Icon name="navigate" size={17} strokeWidth={2} /></span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>

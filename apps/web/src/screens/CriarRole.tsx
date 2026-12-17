@@ -202,7 +202,7 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
     setError(null);
     try {
       if (ride) {
-        // Mudou o dia ou a hora da saída: o clube recebe um aviso no feed.
+        // Mudou o dia ou a hora da saída: o clube recebe um aviso no celular.
         const { startsAt } = rideWindow(check.data);
         const moved = Date.parse(startsAt) !== Date.parse(ride.startsAt);
         const notice = moved ? `Nova saída: ${fmt.dayLabel(startsAt)}, às ${fmt.time(startsAt)}.` : null;
@@ -443,7 +443,7 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
         {!error && firstIssue && title.trim() && <p className="footnote" style={{ margin: '0 16px' }}>{firstIssue}.</p>}
         <p className="footnote" style={{ margin: '0 16px' }}>
           {ride
-            ? 'As mudanças aparecem na hora para o clube. Se a data ou a hora da saída mudar, sai um aviso no feed.'
+            ? 'As mudanças aparecem na hora para o clube. Se a data ou a hora da saída mudar, o clube recebe um aviso no celular.'
             : `Os ${memberCount} membros veem o rolê quando você publicar.`}
         </p>
       </div>

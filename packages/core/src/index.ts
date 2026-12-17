@@ -12,6 +12,7 @@ export * from './garage';
 export * from './care';
 export * from './commute';
 export * from './weather';
+export * from './docScan';
 export * as fmt from './format';
 export { DemoApi, DemoError, memoryStore, type KeyValueStore } from './demo/demoApi';
 export { buildSeed, type DemoDb } from './demo/seed';

@@ -22,7 +22,7 @@ export function Painel() {
   const [approved, setApproved] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [picked, setPicked] = useState<Member | null>(null);
-  const [confirming, setConfirming] = useState<{ m: Member; kind: 'remover' | 'presidencia' } | null>(null);
+  const [confirming, setConfirming] = useState<{ m: Member; kind: 'remover' | 'presidencia' | 'recusar' } | null>(null);
 
   if (!isDirector) return <Navigate to="/clube" replace />;
 
@@ -119,7 +119,7 @@ export function Painel() {
                   className="close-btn"
                   aria-label={`Recusar ${m.profile.name}`}
                   style={{ width: 34, height: 34 }}
-                  onClick={() => run(() => api.declineMember(clubId, m.userId))}
+                  onClick={() => setConfirming({ m, kind: 'recusar' })}
                 >
                   <Icon name="close" size={12} />
                 </button>
@@ -248,6 +248,20 @@ export function Painel() {
           }}
         >
           {confirming.m.profile.name} deixa de ver os rolês e o feed do {c.name} e sai da lista dos próximos rolês. O que já publicou e os km dos rolês feitos ficam. Para voltar, precisa de um convite novo.
+        </ConfirmSheet>
+      )}
+
+      {confirming?.kind === 'recusar' && (
+        <ConfirmSheet
+          title="Recusar pedido"
+          confirm={`Recusar ${fmt.firstName(confirming.m.profile.name)}`}
+          onClose={() => setConfirming(null)}
+          onConfirm={async () => {
+            await api.declineMember(clubId, confirming.m.userId);
+            refresh();
+          }}
+        >
+          O pedido de {confirming.m.profile.name} sai da lista. Para entrar no {c.name}, vai precisar pedir de novo pelo convite.
         </ConfirmSheet>
       )}
 

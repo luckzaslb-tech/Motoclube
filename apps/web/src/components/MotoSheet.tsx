@@ -10,7 +10,7 @@ import { ErrorNote, Photo, Sheet } from './ui';
 const digits = (s: string, max: number) => s.replace(/\D/g, '').slice(0, max);
 
 /** Cadastrar ou editar uma moto da garagem. */
-export function MotoSheet({ moto, count, onClose }: { moto: Moto | null; count: number; onClose: () => void }) {
+export function MotoSheet({ moto, count, onClose, onCreated }: { moto: Moto | null; count: number; onClose: () => void; onCreated?: (id: string) => void }) {
   const { me, clubId } = useMe();
   const [model, setModel] = useState(moto?.model ?? '');
   const [nickname, setNickname] = useState(moto?.nickname ?? '');
@@ -39,8 +39,8 @@ export function MotoSheet({ moto, count, onClose }: { moto: Moto | null; count: 
   };
 
   const save = () =>
-    run(() =>
-      api.saveMoto({
+    run(async () => {
+      const saved = await api.saveMoto({
         id: moto?.id ?? null,
         model,
         nickname: nickname.trim() || null,
@@ -50,8 +50,10 @@ export function MotoSheet({ moto, count, onClose }: { moto: Moto | null; count: 
         odometerKm: odo ? Number(odo) : null,
         photoUrl: photo,
         plan: moto?.plan ?? null
-      })
-    );
+      });
+      // Moto nova: a garagem já abre nela.
+      if (!moto) onCreated?.(saved.id);
+    });
 
   return (
     <Sheet title={moto ? 'Editar moto' : count ? 'Nova moto' : 'Sua primeira moto'} onClose={onClose}>
