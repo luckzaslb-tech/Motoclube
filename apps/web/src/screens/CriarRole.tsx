@@ -9,7 +9,8 @@ import { ErrorNote, Loading, NavBar, Photo, Segmented, Sheet, ToggleRow } from '
 import { api } from '../lib/api';
 import { placePhotos, routeLegs, searchPlaces, type Place } from '../lib/geo';
 import { useMembers, useRide } from '../lib/queries';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
+import { FriendInviteSheet } from '../components/FriendInvite';
 
 const nextSaturday = () => {
   const d = new Date();
@@ -57,22 +58,33 @@ export function CriarRole() {
   return <RideForm />;
 }
 
+/** Rolê entre amigos: sem clube, quem vê é quem entra pelo link. */
+export function CriarRoleAmigos() {
+  return <RideForm friends />;
+}
+
 /** Editar: só quem organizou ou um diretor, e só antes de o rolê terminar. */
 export function EditarRole() {
   const { id = '' } = useParams();
-  const { me, isDirector } = useClub();
+  const { me, club } = useMe();
   const ride = useRide(id);
   if (ride.isLoading) return <Loading />;
   const r = ride.data;
-  if (!r || isFinished(r) || (r.createdBy !== me && !isDirector)) return <Navigate to={`/roles/${id}`} replace />;
-  return <RideForm ride={r} />;
+  const director = !!r?.clubId && club?.clubId === r.clubId && club.role !== 'membro';
+  if (!r || isFinished(r) || (r.createdBy !== me && !director)) return <Navigate to={`/roles/${id}`} replace />;
+  return <RideForm ride={r} friends={!r.clubId} />;
 }
 
-function RideForm({ ride }: { ride?: RideWithRsvps }) {
-  const { club, clubId } = useClub();
+function RideForm({ ride, friends = false }: { ride?: RideWithRsvps; friends?: boolean }) {
+  const { club: myClub } = useMe();
+  // Rolê entre amigos não tem clube; rolê de clube só nasce com clube ativo.
+  const club = friends ? null : myClub;
+  const clubId = club?.clubId ?? null;
+  const familyRule = friends || !!club?.club.rules.familyLinks;
+  const back = friends ? '/amigos' : '/roles';
   const nav = useNavigate();
   const qc = useQueryClient();
-  const members = useMembers(clubId);
+  const members = useMembers(clubId ?? '', 'ativo', !!clubId);
   const [cover, setCover] = useState<string | null>(ride?.coverUrl ?? null);
   const [title, setTitle] = useState(ride?.title ?? '');
   const [date, setDate] = useState(ride ? localDate(ride.startsAt) : nextSaturday());
@@ -80,7 +92,7 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
   const [road, setRoad] = useState<RoadType>(ride?.roadType ?? 'asfalto');
   const [note, setNote] = useState(ride?.note ?? '');
   const [checkins, setCheckins] = useState(ride?.checkinsEnabled ?? true);
-  const [family, setFamily] = useState(ride ? ride.familyLinkEnabled : club.club.rules.familyLinks);
+  const [family, setFamily] = useState(ride ? ride.familyLinkEnabled : familyRule);
   // Bate e volta: no formulário fica só a ida (saída → destino). A volta para a
   // saída entra sozinha no fim do roteiro, contando no km e na chegada.
   const loadedRound = !!ride && isRoundTrip(ride);
@@ -101,7 +113,8 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [published, setPublished] = useState<string | null>(null);
+  const [published, setPublished] = useState<RideWithRsvps | null>(null);
+  const [inviting, setInviting] = useState(false);
 
   const [route, setRoute] = useState<{ sig: string; legs: Leg[] } | null>(null);
   const [routeStatus, setRouteStatus] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -209,15 +222,15 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
         await api.updateRide(ride.id, check.data, notice);
         await Promise.all([
           qc.invalidateQueries({ queryKey: ['ride', ride.id] }),
-          qc.invalidateQueries({ queryKey: ['rides', clubId] }),
-          qc.invalidateQueries({ queryKey: ['posts', clubId] })
+          qc.invalidateQueries({ queryKey: clubId ? ['rides', clubId] : ['friend-rides'] }),
+          clubId ? qc.invalidateQueries({ queryKey: ['posts', clubId] }) : Promise.resolve()
         ]);
         nav(`/roles/${ride.id}`, { replace: true });
         return;
       }
       const created = await api.createRide(check.data);
-      await qc.invalidateQueries({ queryKey: ['rides', clubId] });
-      setPublished(created.id);
+      await qc.invalidateQueries({ queryKey: clubId ? ['rides', clubId] : ['friend-rides'] });
+      setPublished({ ...created, rsvps: [], checkins: [] });
     } catch (e) {
       setError(e);
     } finally {
@@ -252,7 +265,7 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
         solid
         title={ride ? 'Editar rolê' : 'Novo rolê'}
         left={
-          <Link className="nav-link tap" to={ride ? `/roles/${ride.id}` : '/roles'}>
+          <Link className="nav-link tap" to={ride ? `/roles/${ride.id}` : back}>
             Cancelar
           </Link>
         }
@@ -306,7 +319,7 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
           </label>
           <div className="row" style={{ height: 50 }}>
             <span className="grow row-title">Quem vê</span>
-            <span className="value">Membros do clube</span>
+            <span className="value">{friends ? 'Quem você chamar' : 'Membros do clube'}</span>
           </div>
         </div>
 
@@ -427,14 +440,14 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
 
         <h2 className="caption tight">Durante o rolê</h2>
         <div className="card r16">
-          <ToggleRow id="tg-checkin" label="Check-in nas paradas" text="Quem tocar em Cheguei aparece no feed" checked={checkins} onChange={setCheckins} />
+          <ToggleRow id="tg-checkin" label="Check-in nas paradas" text={friends ? 'Cada um toca em Cheguei e a turma vê quem já chegou' : 'Quem tocar em Cheguei aparece no feed'} checked={checkins} onChange={setCheckins} />
           <div className="row-sep">
             <ToggleRow
               id="tg-family"
               label="Link para a família"
-              text={club.club.rules.familyLinks ? 'Página sem conta com o roteiro e os check-ins' : 'Desligado nas regras do clube'}
-              checked={family && club.club.rules.familyLinks}
-              disabled={!club.club.rules.familyLinks}
+              text={familyRule ? 'Página sem conta com o roteiro e os check-ins' : 'Desligado nas regras do clube'}
+              checked={family && familyRule}
+              disabled={!familyRule}
               onChange={setFamily}
             />
           </div>
@@ -442,9 +455,13 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
         <ErrorNote error={error} />
         {!error && firstIssue && title.trim() && <p className="footnote" style={{ margin: '0 16px' }}>{firstIssue}.</p>}
         <p className="footnote" style={{ margin: '0 16px' }}>
-          {ride
-            ? 'As mudanças aparecem na hora para o clube. Se a data ou a hora da saída mudar, o clube recebe um aviso no celular.'
-            : `Os ${memberCount} membros veem o rolê quando você publicar.`}
+          {friends
+            ? ride
+              ? 'As mudanças aparecem na hora para quem está no rolê. Se a data ou a hora da saída mudar, a turma recebe um aviso no celular.'
+              : 'Depois de publicar, mande o link para os amigos. Quem abrir entra no rolê, mesmo sem clube.'
+            : ride
+              ? 'As mudanças aparecem na hora para o clube. Se a data ou a hora da saída mudar, o clube recebe um aviso no celular.'
+              : `Os ${memberCount} membros veem o rolê quando você publicar.`}
         </p>
       </div>
 
@@ -468,15 +485,24 @@ function RideForm({ ride }: { ride?: RideWithRsvps }) {
             </span>
             <h2 style={{ marginTop: 6, fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em' }}>{title.trim()} publicado</h2>
             <p className="muted" style={{ marginBottom: 8, fontSize: 16, lineHeight: 1.45 }}>
-              O rolê já aparece para os {memberCount} membros do {club.club.name}. Quem confirmar aparece na página do rolê.
+              {club
+                ? `O rolê já aparece para os ${memberCount} membros do ${club.club.name}. Quem confirmar aparece na página do rolê.`
+                : 'Agora chame a turma: quem abrir o link entra no rolê e aparece na página dele.'}
             </p>
-            <button className="btn block" style={{ height: 52 }} onClick={() => nav(`/roles/${published}`, { replace: true })}>
+            {!club && published.inviteToken && (
+              <button className="btn block" style={{ height: 52 }} onClick={() => setInviting(true)}>
+                <Icon name="addPerson" size={18} />
+                Chamar amigos
+              </button>
+            )}
+            <button className={`btn block ${club ? '' : 'fill'}`} style={{ height: 52 }} onClick={() => nav(`/roles/${published.id}`, { replace: true })}>
               Ver o rolê
             </button>
-            <Link className="link-btn tap" to="/roles" replace>
+            <Link className="link-btn tap" to={back} replace>
               Voltar para os rolês
             </Link>
           </section>
+          {inviting && published.inviteToken && <FriendInviteSheet title={published.title} token={published.inviteToken} onClose={() => setInviting(false)} />}
         </>
       )}
     </div>

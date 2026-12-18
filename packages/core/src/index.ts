@@ -6,6 +6,7 @@ export * from './route';
 export * from './navigation';
 export * from './members';
 export * from './finance';
+export * from './reports';
 export * from './ranking';
 export * from './family';
 export * from './garage';

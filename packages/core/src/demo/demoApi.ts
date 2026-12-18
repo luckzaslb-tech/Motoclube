@@ -1,11 +1,11 @@
 import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { firstName, initials } from '../format';
-import { isFinished, kmCredits as computeCredits, rideWindow } from '../rides';
-import { cashSummary as computeCash } from '../finance';
-import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
-import { DEFAULT_NOTIFY_PREFS, type CashEntry, type Checkin, type Club, type ClubRules, type Member, type Membership, type NotifyPrefs, type Post, type Ride, type RsvpStatus } from '../types';
+import { isFinished, kmCredits as computeCredits, rideDistance, rideWindow, routeLabel } from '../rides';
+import { cashSummary as computeCash, monthKey } from '../finance';
+import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { DEFAULT_NOTIFY_PREFS, type CardCheck, type FriendRidePreview, type MedicalCard, type MemberCard, type Profile, type CashEntry, type Checkin, type Club, type ClubRules, type Member, type Membership, type NotifyPrefs, type Post, type Ride, type RsvpStatus } from '../types';
 import { buildSeed, DEMO_VERSION, type DemoDb } from './seed';
 
 export interface KeyValueStore {
@@ -74,6 +74,12 @@ export class DemoApi implements RoleApi {
     const r = this.db.rides.find((x) => x.id === rideId);
     if (!r) throw new DemoError('Rolê não encontrado.');
     return r;
+  }
+  /** Rolê de clube: só membros. Rolê entre amigos: quem organizou e quem entrou pelo link. */
+  private requireRide(r: Ride) {
+    if (r.clubId) return void this.requireMember(r.clubId);
+    const me = this.me();
+    if (r.createdBy !== me && !this.db.rsvps.some((x) => x.rideId === r.id && x.userId === me)) throw new DemoError('Rolê não encontrado.');
   }
   private withRsvps(r: Ride): RideWithRsvps {
     return {
@@ -329,6 +335,8 @@ export class DemoApi implements RoleApi {
     this.db.rsvps = this.db.rsvps.filter((x) => x.userId !== me && rideIds.has(x.rideId));
     this.db.checkins = this.db.checkins.filter((x) => x.userId !== me && rideIds.has(x.rideId));
     this.db.familyLinks = this.db.familyLinks.filter((x) => x.userId !== me);
+    this.db.medicalCards = this.db.medicalCards.filter((x) => x.userId !== me);
+    this.db.cardTokens = this.db.cardTokens.filter((x) => x.userId !== me);
     this.db.posts = this.db.posts.filter((p) => p.authorId !== me);
     for (const p of this.db.posts) {
       p.likedBy = p.likedBy.filter((u) => u !== me);
@@ -508,7 +516,9 @@ export class DemoApi implements RoleApi {
     this.requireDirector(clubId);
     const v = duesSettingsInput.parse(settings);
     const c = this.club(clubId);
-    c.dues = { amountCents: v.amountCents, dueDay: v.dueDay, pixKey: v.pixKey };
+    // O primeiro mês cobrado fica guardado: antes dele ninguém deve nada.
+    const since = c.dues.since ?? (v.amountCents != null ? monthKey(this.now()) : null);
+    c.dues = { amountCents: v.amountCents, dueDay: v.dueDay, pixKey: v.pixKey, since };
     this.save();
     return { ...c };
   }
@@ -603,13 +613,15 @@ export class DemoApi implements RoleApi {
   async getRide(rideId: string) {
     const r = this.db.rides.find((x) => x.id === rideId);
     if (!r) return null;
-    this.requireMember(r.clubId);
+    // Rolê entre amigos de que a pessoa não participa: como se não existisse.
+    if (!r.clubId && r.createdBy !== this.me() && !this.db.rsvps.some((x) => x.rideId === r.id && x.userId === this.db.me)) return null;
+    this.requireRide(r);
     return this.withRsvps(r);
   }
   async createRide(input: RideInput) {
     const v = rideInput.parse(input);
     const me = this.me();
-    this.requireMember(v.clubId);
+    if (v.clubId) this.requireMember(v.clubId);
     const { startsAt, endsAt } = rideWindow(v);
     const id = uid();
     const ride: Ride = {
@@ -626,6 +638,7 @@ export class DemoApi implements RoleApi {
       familyLinkEnabled: v.familyLinkEnabled,
       closedAt: null,
       cancelledAt: null,
+      inviteToken: v.clubId ? null : uid() + uid(),
       stops: v.stops.map((s, i) => ({ ...s, id: `${id}-s${i}`, position: i }))
     };
     this.db.rides.push(ride);
@@ -637,13 +650,17 @@ export class DemoApi implements RoleApi {
   async setRsvp(rideId: string, status: RsvpStatus) {
     const me = this.me();
     const r = this.ride(rideId);
-    this.requireMember(r.clubId);
+    this.requireRide(r);
     const row = this.db.rsvps.find((x) => x.rideId === rideId && x.userId === me);
     if (row) Object.assign(row, { status, updatedAt: this.now().toISOString() });
     else this.db.rsvps.push({ rideId, userId: me, status, attended: null, updatedAt: this.now().toISOString() });
     this.save();
   }
   private canManage(r: Ride) {
+    if (!r.clubId) {
+      if (r.createdBy !== this.me()) throw new DemoError('Só quem organizou pode fazer isso.');
+      return;
+    }
     const m = this.requireMember(r.clubId);
     if (r.createdBy !== m.userId && m.role === 'membro') throw new DemoError('Só quem organizou ou um diretor pode fazer isso.');
   }
@@ -690,6 +707,8 @@ export class DemoApi implements RoleApi {
     this.save();
   }
   private notice(r: Ride, title: string, text: string | null) {
+    // Rolê entre amigos não tem feed; o aviso vai só por push.
+    if (!r.clubId) return;
     this.db.posts.push({
       id: uid(),
       clubId: r.clubId,
@@ -715,7 +734,7 @@ export class DemoApi implements RoleApi {
   async checkin(rideId: string, stopId: string, at?: string): Promise<Checkin> {
     const me = this.me();
     const r = this.ride(rideId);
-    this.requireMember(r.clubId);
+    this.requireRide(r);
     // Sem sinal, o app manda depois com a hora do toque; vale se o toque foi antes de encerrar.
     const when = at && new Date(at) < this.now() ? new Date(at) : this.now();
     if (r.closedAt && when >= new Date(r.closedAt)) throw new DemoError('O check-in só vale durante o rolê.');
@@ -725,7 +744,7 @@ export class DemoApi implements RoleApi {
     if (existing) return existing;
     const ck: Checkin = { id: uid(), rideId, stopId, userId: me, at: when.toISOString() };
     this.db.checkins.push(ck);
-    this.db.posts.push({
+    if (r.clubId) this.db.posts.push({
       id: uid(),
       clubId: r.clubId,
       authorId: me,
@@ -746,7 +765,7 @@ export class DemoApi implements RoleApi {
   async undoCheckin(rideId: string, stopId: string) {
     const me = this.me();
     const r = this.ride(rideId);
-    this.requireMember(r.clubId);
+    this.requireRide(r);
     if (r.closedAt || this.now() >= new Date(r.endsAt)) throw new DemoError('O rolê já terminou.');
     this.db.checkins = this.db.checkins.filter((c) => !(c.rideId === rideId && c.stopId === stopId && c.userId === me));
     this.db.posts = this.db.posts.filter((p) => !(p.kind === 'checkin' && p.rideId === rideId && p.stopId === stopId && p.authorId === me));
@@ -858,8 +877,8 @@ export class DemoApi implements RoleApi {
   async familyLink(rideId: string) {
     const me = this.me();
     const r = this.ride(rideId);
-    this.requireMember(r.clubId);
-    if (!this.club(r.clubId).rules.familyLinks || !r.familyLinkEnabled) throw new DemoError('O link para a família está desligado neste rolê.');
+    this.requireRide(r);
+    if ((r.clubId && !this.club(r.clubId).rules.familyLinks) || !r.familyLinkEnabled) throw new DemoError('O link para a família está desligado neste rolê.');
     const existing = this.db.familyLinks.find((l) => l.rideId === rideId && l.userId === me);
     if (existing) return existing.token;
     const token = uid() + uid();
@@ -882,13 +901,125 @@ export class DemoApi implements RoleApi {
         ride,
         riderName: rider.name,
         riderAvatar: rider.avatarUrl,
-        clubName: this.club(ride.clubId).name,
+        clubName: ride.clubId ? this.club(ride.clubId).name : 'Rolê entre amigos',
         checkins: this.db.checkins.filter((c) => c.rideId === ride.id && c.userId === link.userId),
         companions: { count: others.length, avatars: others.map((p) => p.avatarUrl).filter((a): a is string => !!a).slice(0, 3) },
         expiresAt: link.expiresAt
       },
       this.now()
     );
+  }
+
+  /* ------------------------- Ficha e carteirinha ------------------------- */
+
+  async getMedicalCard() {
+    const me = this.me();
+    const c = this.db.medicalCards.find((x) => x.userId === me);
+    return c ? { ...c } : null;
+  }
+  async saveMedicalCard(input: MedicalCardInput) {
+    const v = medicalCardInput.parse(input);
+    const me = this.me();
+    const card: MedicalCard = { userId: me, ...v, updatedAt: this.now().toISOString() };
+    this.db.medicalCards = [...this.db.medicalCards.filter((x) => x.userId !== me), card];
+    this.save();
+    return { ...card };
+  }
+  private memberCard(userId: string): MemberCard {
+    const p = this.db.profiles.find((x) => x.id === userId);
+    const card = this.db.medicalCards.find((x) => x.userId === userId);
+    const cnh = this.db.docs.filter((d) => d.userId === userId && d.kind === 'cnh').sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
+    return { userId, name: p?.name ?? '?', avatarUrl: p?.avatarUrl ?? null, card: card ? { ...card } : null, cnhDue: cnh?.dueDate ?? null };
+  }
+  async clubMedicalCards(clubId: string) {
+    this.requireDirector(clubId);
+    return this.db.memberships
+      .filter((m) => m.clubId === clubId && m.status === 'ativo')
+      .map((m) => this.memberCard(m.userId))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async rideMedicalCards(rideId: string) {
+    const r = this.ride(rideId);
+    this.canManage(r);
+    return this.db.rsvps
+      .filter((x) => x.rideId === rideId && x.status === 'vou')
+      .map((x) => this.memberCard(x.userId))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async memberCardToken(clubId: string) {
+    const me = this.me();
+    this.requireMember(clubId);
+    const found = this.db.cardTokens.find((t) => t.clubId === clubId && t.userId === me);
+    if (found) return found.token;
+    const token = uid() + uid();
+    this.db.cardTokens.push({ token, clubId, userId: me });
+    this.save();
+    return token;
+  }
+  async checkMemberCard(token: string): Promise<CardCheck | null> {
+    const t = this.db.cardTokens.find((x) => x.token === token);
+    if (!t) return null;
+    const club = this.db.clubs.find((c) => c.id === t.clubId);
+    const p = this.db.profiles.find((x) => x.id === t.userId);
+    if (!club || !p) return null;
+    const m = this.membership(t.clubId, t.userId);
+    return {
+      firstName: firstName(p.name),
+      avatarUrl: p.avatarUrl,
+      clubName: club.name,
+      clubInitials: club.initials,
+      badgeColor: club.badgeColor,
+      role: m?.role ?? 'membro',
+      memberSince: m?.joinedAt ?? '',
+      active: m?.status === 'ativo'
+    };
+  }
+
+  /* --------------------------- Rolê entre amigos --------------------------- */
+
+  async listFriendRides() {
+    const me = this.me();
+    return this.db.rides
+      .filter((r) => !r.clubId && (r.createdBy === me || this.db.rsvps.some((x) => x.rideId === r.id && x.userId === me)))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((r) => this.withRsvps(r));
+  }
+  async listRidePeople(rideId: string): Promise<Profile[]> {
+    const r = this.ride(rideId);
+    this.requireRide(r);
+    const ids = new Set([r.createdBy, ...this.db.rsvps.filter((x) => x.rideId === rideId).map((x) => x.userId)]);
+    return this.db.profiles.filter((p) => ids.has(p.id)).map((p) => ({ ...p }));
+  }
+  private byInvite(token: string) {
+    return this.db.rides.find((r) => !r.clubId && r.inviteToken && r.inviteToken === token.trim());
+  }
+  async friendRidePreview(token: string): Promise<FriendRidePreview | null> {
+    const r = this.byInvite(token);
+    if (!r) return null;
+    const org = this.db.profiles.find((p) => p.id === r.createdBy);
+    return {
+      rideId: r.id,
+      title: r.title,
+      startsAt: r.startsAt,
+      route: routeLabel(r),
+      km: rideDistance(r),
+      coverUrl: r.coverUrl,
+      organizer: { firstName: firstName(org?.name ?? 'Alguém'), avatarUrl: org?.avatarUrl ?? null },
+      going: this.db.rsvps.filter((x) => x.rideId === r.id && x.status === 'vou').length,
+      finished: isFinished(r, this.now())
+    };
+  }
+  async joinFriendRide(token: string) {
+    const me = this.me();
+    const r = this.byInvite(token);
+    if (!r) throw new DemoError('Esse convite não é de nenhum rolê.');
+    if (r.cancelledAt) throw new DemoError('Esse rolê foi cancelado.');
+    if (isFinished(r, this.now())) throw new DemoError('Esse rolê já terminou.');
+    if (!this.db.rsvps.some((x) => x.rideId === r.id && x.userId === me)) {
+      this.db.rsvps.push({ rideId: r.id, userId: me, status: 'vou', attended: null, updatedAt: this.now().toISOString() });
+      this.save();
+    }
+    return r.id;
   }
 
   /** Para testes. */

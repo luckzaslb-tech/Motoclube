@@ -53,6 +53,18 @@ export function Roles() {
 
       {rides.isLoading && <Skeleton inset rows={3} />}
       {tab === 'next' && rides.isSuccess && <Upcoming rides={agenda} me={me} clubId={clubId} />}
+      {tab === 'next' && rides.isSuccess && (
+        <Link className="card inset row lift" to="/amigos" style={{ marginTop: 16, minHeight: 60, color: 'inherit' }}>
+          <span className="icon-tile" style={{ background: 'var(--maybe)' }}>
+            <Icon name="addPerson" size={18} />
+          </span>
+          <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+            <span className="row-title">Rolês com os amigos</span>
+            <span className="row-sub">Fora do clube, com quem você chamar pelo link</span>
+          </span>
+          <Icon name="chevron" size={8} style={{ width: 8, height: 14, color: 'var(--label3)' }} />
+        </Link>
+      )}
       {tab === 'past' && rides.isSuccess && <Past rides={past} me={me} clubId={clubId} />}
     </div>
   );

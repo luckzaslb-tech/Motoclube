@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { offlineCopy } from './offline';
 
-export const useMembers = (clubId: string, status: 'ativo' | 'pendente' = 'ativo') =>
-  useQuery({ queryKey: ['members', clubId, status], queryFn: () => offlineCopy(`members.${clubId}.${status}`, () => api.listMembers(clubId, status)) });
+export const useMembers = (clubId: string, status: 'ativo' | 'pendente' = 'ativo', enabled = true) =>
+  useQuery({ queryKey: ['members', clubId, status], queryFn: () => offlineCopy(`members.${clubId}.${status}`, () => api.listMembers(clubId, status)), enabled: enabled && !!clubId });
 
 /** Mapa userId → membro, para mostrar nome e foto em qualquer lugar. */
-export const useMemberMap = (clubId: string) => {
-  const q = useMembers(clubId);
+export const useMemberMap = (clubId: string, enabled = true) => {
+  const q = useMembers(clubId, 'ativo', enabled);
   const map = new Map<string, Member>((q.data ?? []).map((m) => [m.userId, m]));
   return { ...q, map };
 };
@@ -86,13 +86,39 @@ export const useRefreshGarage = (me: string, clubId?: string | null) => {
     ]);
 };
 
-export const useRsvp = (rideId: string, clubId: string) => {
+export const useRsvp = (rideId: string, clubId: string | null) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (status: RsvpStatus) => api.setRsvp(rideId, status),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['ride', rideId] });
-      qc.invalidateQueries({ queryKey: ['rides', clubId] });
+      qc.invalidateQueries({ queryKey: clubId ? ['rides', clubId] : ['friend-rides'] });
     }
   });
 };
+
+/* ------------------------------ Rolê entre amigos ------------------------------ */
+
+export const useFriendRides = (me: string) =>
+  useQuery({ queryKey: ['friend-rides', me], queryFn: () => offlineCopy(`friend-rides.${me}`, () => api.listFriendRides()) });
+
+/** Quem está num rolê sem clube, no formato de membro (para reaproveitar as listas). */
+export const useRidePeople = (rideId: string, enabled: boolean) => {
+  const q = useQuery({
+    queryKey: ['ride-people', rideId],
+    queryFn: () => offlineCopy(`ride-people.${rideId}`, () => api.listRidePeople(rideId)),
+    enabled
+  });
+  const list = (q.data ?? []).map((profile) => ({ userId: profile.id, profile }));
+  return { ...q, list, map: new Map(list.map((m) => [m.userId, m])) };
+};
+
+/* ------------------------------ Ficha e carteirinha ------------------------------ */
+
+export const useMedicalCard = (me: string) =>
+  useQuery({ queryKey: ['medical-card', me], queryFn: () => offlineCopy(`medical-card.${me}`, () => api.getMedicalCard()) });
+
+export const useClubCards = (clubId: string) => useQuery({ queryKey: ['club-cards', clubId], queryFn: () => api.clubMedicalCards(clubId) });
+
+export const useRideCards = (rideId: string, enabled: boolean) =>
+  useQuery({ queryKey: ['ride-cards', rideId], queryFn: () => offlineCopy(`ride-cards.${rideId}`, () => api.rideMedicalCards(rideId)), enabled });

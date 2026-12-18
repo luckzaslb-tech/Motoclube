@@ -6,7 +6,13 @@ import { useSession } from './lib/session';
 import { Clube } from './screens/Clube';
 import { Conquistas } from './screens/Conquistas';
 import { Convite } from './screens/Convite';
-import { CriarRole, EditarRole } from './screens/CriarRole';
+import { CriarRole, CriarRoleAmigos, EditarRole } from './screens/CriarRole';
+import { Amigos } from './screens/Amigos';
+import { Carteirinha, Verificar } from './screens/Carteirinha';
+import { ConviteRole } from './screens/ConviteRole';
+import { Ficha } from './screens/Ficha';
+import { Fichas } from './screens/Fichas';
+import { Relatorios } from './screens/Relatorios';
 import { DetalheRole } from './screens/DetalheRole';
 import { Entrada } from './screens/Entrada';
 import { Familia } from './screens/Familia';
@@ -90,6 +96,8 @@ export function App() {
           <Route path="/convite" element={<Convite />} />
           <Route path="/convite/:code" element={<Convite />} />
           <Route path="/familia/:token" element={<Familia />} />
+          <Route path="/verificar/:token" element={<Verificar />} />
+          <Route path="/amigos/convite/:token" element={<ConviteRole />} />
           <Route element={<AccountGuard />}>
             <Route element={<Tabs />}>
               <Route path="/inicio" element={<SemClube />} />
@@ -97,6 +105,12 @@ export function App() {
               <Route path="/perfil" element={<Perfil />} />
             </Route>
             <Route path="/garagem/conquistas" element={<Conquistas />} />
+            <Route path="/perfil/ficha" element={<Ficha />} />
+            {/* Rolês entre amigos não têm clube; o rolê de clube confere a vaga dentro da tela. */}
+            <Route path="/amigos" element={<Amigos />} />
+            <Route path="/amigos/novo" element={<CriarRoleAmigos />} />
+            <Route path="/roles/:id" element={<DetalheRole />} />
+            <Route path="/roles/:id/editar" element={<EditarRole />} />
           </Route>
           <Route element={<ClubGuard />}>
             <Route element={<Tabs />}>
@@ -106,9 +120,10 @@ export function App() {
             </Route>
             <Route path="/clube/membros" element={<Membros />} />
             <Route path="/roles/novo" element={<CriarRole />} />
-            <Route path="/roles/:id" element={<DetalheRole />} />
-            <Route path="/roles/:id/editar" element={<EditarRole />} />
             <Route path="/painel" element={<Painel />} />
+            <Route path="/painel/fichas" element={<Fichas />} />
+            <Route path="/relatorios" element={<Relatorios />} />
+            <Route path="/carteirinha" element={<Carteirinha />} />
             <Route path="/caixa" element={<Caixa />} />
           </Route>
           <Route path="/perfil/editar" element={<AccountGuard><PerfilEditar /></AccountGuard>} />

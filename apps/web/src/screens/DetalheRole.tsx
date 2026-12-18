@@ -10,9 +10,11 @@ import { Avatar, ErrorNote, Faces, NavBar, Photo, Sheet, Skeleton, Switch, useTo
 import { api, appUrl } from '../lib/api';
 import { geoSupported, gpsCheckinOn, setGpsCheckin, useArrivedStop } from '../lib/nearby';
 import { isNetworkError, queueCheckin, unqueueCheckin, useQueuedCheckins, withTimeout } from '../lib/offline';
-import { useMemberMap, useRide, useRsvp } from '../lib/queries';
+import { useMemberMap, useRide, useRidePeople, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
-import { useClub } from '../lib/session';
+import { useMe } from '../lib/session';
+import { RideCardsSheet } from '../components/RideCards';
+import { FriendInviteSheet } from '../components/FriendInvite';
 
 const ROAD = { asfalto: 'Asfalto', terra: 'Terra', misto: 'Misto' } as const;
 
@@ -54,11 +56,21 @@ function Navigate({ ride, me }: { ride: RideWithRsvps; me: string }) {
 
 export function DetalheRole() {
   const { id = '' } = useParams();
-  const { clubId, me, isDirector, club } = useClub();
+  const { me, club: myClub } = useMe();
   const qc = useQueryClient();
   const ride = useRide(id);
-  const { map, data: members = [] } = useMemberMap(clubId);
+  // Rolê de clube usa a lista de membros; rolê entre amigos, quem está nele.
+  const rideClub = ride.data?.clubId ?? null;
+  const friends = !!ride.data && !rideClub;
+  const club = myClub && rideClub === myClub.clubId ? myClub : null;
+  const clubId = club?.clubId ?? null;
+  const isDirector = !!club && club.role !== 'membro';
+  const clubMembers = useMemberMap(clubId ?? '', !!clubId);
+  const people = useRidePeople(id, friends);
+  const map: Map<string, { userId: string; profile: { name: string; avatarUrl: string | null } }> = friends ? people.map : clubMembers.map;
+  const members = friends ? people.list : clubMembers.data ?? [];
   const rsvp = useRsvp(id, clubId);
+  const [sheet, setSheet] = useState<'fichas' | 'convidar' | null>(null);
   const toast = useToast();
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -80,7 +92,7 @@ export function DetalheRole() {
   if (!r) {
     return (
       <div className="page no-tabs">
-        <NavBar solid left={<Link className="nav-link" to="/roles">Rolês</Link>} />
+        <NavBar solid left={<Link className="nav-link" to={myClub ? '/roles' : '/amigos'}>Rolês</Link>} />
         <div className="empty"><strong>Rolê não encontrado</strong></div>
       </div>
     );
@@ -98,14 +110,17 @@ export function DetalheRole() {
   const canManage = r.createdBy === me || isDirector;
   const myCheckins = new Map([...r.checkins.filter((c) => c.userId === me).map((c) => [c.stopId, c.at] as const), ...queued.map((c) => [c.stopId, c.at] as const)]);
   const canCheckin = live && r.checkinsEnabled && mine?.status === 'vou';
-  const familyOn = r.familyLinkEnabled && club.club.rules.familyLinks && !finished;
+  const familyOn = r.familyLinkEnabled && (friends || !!club?.club.rules.familyLinks) && !finished;
+  const back = friends ? '/amigos' : '/roles';
   const person = (uid: string) => ({ name: map.get(uid)?.profile.name ?? '?', url: map.get(uid)?.profile.avatarUrl ?? null });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['ride', id] });
-    qc.invalidateQueries({ queryKey: ['rides', clubId] });
-    qc.invalidateQueries({ queryKey: ['km', clubId] });
-    qc.invalidateQueries({ queryKey: ['posts', clubId] });
+    if (clubId) {
+      qc.invalidateQueries({ queryKey: ['rides', clubId] });
+      qc.invalidateQueries({ queryKey: ['km', clubId] });
+      qc.invalidateQueries({ queryKey: ['posts', clubId] });
+    } else qc.invalidateQueries({ queryKey: ['friend-rides'] });
   };
   const act = async (fn: () => Promise<unknown>, msg?: string) => {
     setError(null);
@@ -167,7 +182,7 @@ export function DetalheRole() {
         threshold={380}
         title={r.title}
         left={
-          <Link className="circle-btn tap" to="/roles" aria-label="Voltar para rolês" style={{ marginLeft: 4 }}>
+          <Link className="circle-btn tap" to={back} aria-label="Voltar para rolês" style={{ marginLeft: 4 }}>
             <Icon name="back" size={10} style={{ width: 10, height: 16 }} />
           </Link>
         }
@@ -177,6 +192,7 @@ export function DetalheRole() {
             aria-label="Compartilhar o rolê"
             style={{ marginRight: 4 }}
             onClick={async () => {
+              if (friends) return setSheet('convidar');
               const res = await shareOrCopy({ title: r.title, url: appUrl(`/roles/${r.id}`) });
               if (res === 'copied') toast.show('Link do rolê copiado');
             }}
@@ -236,8 +252,12 @@ export function DetalheRole() {
               {cancelled
                 ? 'Não conta no ranking'
                 : finished
-                  ? `${fmt.km(rideDistance(r))} para cada um no ranking`
-                  : `${maybe.length} talvez · ${members.length} membros no clube`}
+                  ? friends
+                    ? `${fmt.km(rideDistance(r))} para cada um`
+                    : `${fmt.km(rideDistance(r))} para cada um no ranking`
+                  : friends
+                    ? `${maybe.length} talvez · rolê entre amigos`
+                    : `${maybe.length} talvez · ${members.length} membros no clube`}
             </span>
           </span>
         </section>
@@ -335,6 +355,36 @@ export function DetalheRole() {
 
         {!finished && !cancelled && <Navigate ride={r} me={me} />}
 
+        {friends && !finished && !cancelled && (
+          <section aria-label="Chamar amigos" className="card r18">
+            <button className="row" style={{ minHeight: 60, width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => setSheet('convidar')}>
+              <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+                <Icon name="addPerson" size={18} />
+              </span>
+              <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+                <span className="row-title">Chamar amigos</span>
+                <span className="row-sub">Quem abrir o link entra no rolê, mesmo sem clube</span>
+              </span>
+              <span style={{ fontSize: 15, color: 'var(--tint)' }}>Link</span>
+            </button>
+          </section>
+        )}
+
+        {canManage && !cancelled && going.length > 0 && (
+          <section aria-label="Fichas de emergência" className="card r18">
+            <button className="row" style={{ minHeight: 60, width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => setSheet('fichas')}>
+              <span className="icon-tile" style={{ background: 'var(--red)' }}>
+                <Icon name="heart" size={18} />
+              </span>
+              <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+                <span className="row-title">Fichas de emergência</span>
+                <span className="row-sub">Tipo sanguíneo e contato de quem vai. Funciona sem sinal depois de aberto.</span>
+              </span>
+              <Icon name="chevron" size={8} style={{ width: 8, height: 14, color: 'var(--label3)' }} />
+            </button>
+          </section>
+        )}
+
         {!finished && (r.checkinsEnabled || familyOn) && (
           <section aria-label="Durante o rolê" className="card r18">
             <h2 className="caption" style={{ margin: 0, padding: '16px 16px 6px' }}>Durante o rolê</h2>
@@ -405,7 +455,9 @@ export function DetalheRole() {
           <section aria-label="Quem foi" className="card r18">
             <h2 className="caption" style={{ margin: 0, padding: '16px 16px 2px' }}>Quem foi</h2>
             <p className="muted" style={{ padding: '0 16px 8px', fontSize: 13, lineHeight: 1.45 }}>
-              Conta quem marcou Vou. Corrija aqui quem faltou ou foi sem avisar: os km do ranking seguem esta lista.
+              {friends
+                ? 'Conta quem marcou Vou. Corrija aqui quem faltou ou foi sem avisar.'
+                : 'Conta quem marcou Vou. Corrija aqui quem faltou ou foi sem avisar: os km do ranking seguem esta lista.'}
             </p>
             {members.map((mb) => {
               const row = r.rsvps.find((x) => x.userId === mb.userId);
@@ -441,10 +493,13 @@ export function DetalheRole() {
         <ErrorNote error={error} />
       </div>
 
+      {sheet === 'fichas' && <RideCardsSheet rideId={r.id} title={r.title} onClose={() => setSheet(null)} />}
+      {sheet === 'convidar' && r.inviteToken && <FriendInviteSheet title={r.title} token={r.inviteToken} onClose={() => setSheet(null)} />}
+
       {cancelling && (
         <Sheet title="Cancelar rolê" onClose={() => setCancelling(false)}>
           <p className="muted" style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>
-            {r.title} fica como cancelado na agenda, ninguém ganha km por ele e o clube recebe um aviso no celular.
+            {r.title} fica como cancelado na agenda, ninguém ganha km por ele e {friends ? 'quem ia' : 'o clube'} recebe um aviso no celular.
             {going.length > 0 ? ` ${fmt.plural(going.length, 'pessoa tinha', 'pessoas tinham')} confirmado.` : ''} Não dá para desfazer.
           </p>
           <label htmlFor="motivo" className="visually-hidden">Motivo</label>

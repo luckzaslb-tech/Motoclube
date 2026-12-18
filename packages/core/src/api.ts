@@ -1,5 +1,6 @@
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
+import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
 import type {
+  CardCheck,
   CashEntry,
   CashSummary,
   Checkin,
@@ -9,9 +10,12 @@ import type {
   Club,
   ClubRules,
   FamilyView,
+  FriendRidePreview,
   InvitePreview,
   KmCredit,
+  MedicalCard,
   Member,
+  MemberCard,
   Membership,
   Moto,
   NotifyPrefs,
@@ -173,4 +177,27 @@ export interface RoleApi {
   // Família
   familyLink(rideId: string): Promise<string>;
   familyView(token: string): Promise<FamilyView | null>;
+
+  // Ficha de emergência e carteirinha
+  /** A própria ficha. null: ainda não preencheu. */
+  getMedicalCard(): Promise<MedicalCard | null>;
+  saveMedicalCard(input: MedicalCardInput): Promise<MedicalCard>;
+  /** Diretoria: as fichas dos membros ativos do clube. */
+  clubMedicalCards(clubId: string): Promise<MemberCard[]>;
+  /** Quem organizou o rolê (ou a diretoria): as fichas de quem marcou Vou. */
+  rideMedicalCards(rideId: string): Promise<MemberCard[]>;
+  /** Código do QR da carteirinha do próprio membro no clube. */
+  memberCardToken(clubId: string): Promise<string>;
+  /** Página pública que confere a carteirinha. null: código que não existe. */
+  checkMemberCard(token: string): Promise<CardCheck | null>;
+
+  // Rolê entre amigos (sem clube)
+  /** Rolês sem clube em que a pessoa está (organizou ou entrou pelo link). */
+  listFriendRides(): Promise<RideWithRsvps[]>;
+  /** Perfis de quem está num rolê (para nomes e fotos fora de um clube). */
+  listRidePeople(rideId: string): Promise<Profile[]>;
+  /** Prévia do convite, também sem conta. */
+  friendRidePreview(token: string): Promise<FriendRidePreview | null>;
+  /** Entra no rolê pelo link (já como "vou"). Devolve o id do rolê. */
+  joinFriendRide(token: string): Promise<string>;
 }

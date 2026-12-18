@@ -185,6 +185,30 @@ export function Painel() {
           {club.role === 'presidente' ? 'Toque em alguém para mudar o cargo, passar a presidência ou tirar do clube.' : 'Toque em um membro para tirar do clube. Cargos, só o presidente muda.'}
         </p>
 
+        <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Diretoria</h2>
+        <div className="card r16">
+          <Link className="row" to="/relatorios">
+            <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+              <Icon name="stack" size={18} />
+            </span>
+            <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Relatórios</span>
+              <span className="row-sub">Quem está devendo, frequência nos rolês e contas do mês</span>
+            </span>
+            <Chevron />
+          </Link>
+          <Link className="row row-sep" to="/painel/fichas">
+            <span className="icon-tile" style={{ background: 'var(--red)' }}>
+              <Icon name="heart" size={18} />
+            </span>
+            <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Fichas dos membros</span>
+              <span className="row-sub">Tipo sanguíneo, contato de emergência, CNH e aniversários</span>
+            </span>
+            <Chevron />
+          </Link>
+        </div>
+
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Dinheiro</h2>
         <div className="card r16">
           <Link className="row" to="/caixa">

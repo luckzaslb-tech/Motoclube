@@ -18,7 +18,8 @@ export type StopInput = z.infer<typeof stopInput>;
 
 export const rideInput = z
   .object({
-    clubId: z.string().min(1),
+    /** null: rolê entre amigos, sem clube. */
+    clubId: z.string().min(1).nullable(),
     title: z.string().trim().min(2, 'Dê um nome para o rolê').max(60),
     /** YYYY-MM-DD */
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -161,3 +162,48 @@ export const inviteCode = z
   .trim()
   .toUpperCase()
   .regex(/^[A-Z0-9]{4,8}$/, 'Código de 4 a 8 letras ou números');
+
+/** Telefone brasileiro: 10 ou 11 dígitos com DDD (aceita +55, espaços, traços e parênteses). */
+export const phoneDigits = (text: string): string | null => {
+  let d = text.replace(/\D/g, '');
+  if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
+  return d.length === 10 || d.length === 11 ? d : null;
+};
+
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((s) => s || null);
+
+export const medicalCardInput = z
+  .object({
+    bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullish().transform((v) => v ?? null),
+    health: optText(300),
+    emergencyName: optText(60),
+    emergencyPhone: z
+      .string()
+      .trim()
+      .nullish()
+      .transform((v, ctx) => {
+        if (!v) return null;
+        const d = phoneDigits(v);
+        if (!d) {
+          ctx.addIssue({ code: 'custom', message: 'Telefone com DDD, ex.: (24) 99999-1234' });
+          return z.NEVER;
+        }
+        return d;
+      }),
+    birthDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida')
+      .nullish()
+      .transform((v) => v || null),
+    healthPlan: optText(60)
+  })
+  .superRefine((v, ctx) => {
+    if (v.emergencyPhone && !v.emergencyName) ctx.addIssue({ code: 'custom', message: 'De quem é o telefone de emergência?', path: ['emergencyName'] });
+  });
+export type MedicalCardInput = z.input<typeof medicalCardInput>;

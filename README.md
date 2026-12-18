@@ -43,6 +43,7 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
    - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube;
    - `20261219000000_family_view_coords.sql`: coordenadas das paradas na página da família (mapa de verdade);
    - `20261220000000_avisos_e_checkin_offline.sql`: avisos do clube por push (fila, preferências, gatilhos) e check-in feito sem sinal.
+   - `20261221000000_ficha_relatorios_amigos.sql`: ficha de emergência, carteirinha com QR, mês em que a mensalidade começou (para o relatório de inadimplência) e rolê entre amigos (sem clube, com link de convite).
 
    Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:

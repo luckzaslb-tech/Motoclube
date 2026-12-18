@@ -2,10 +2,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from '../types';
-import { rideWindow } from '../rides';
-import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { rideWindow, routeLabel } from '../rides';
+import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
 import type {
+  CardCheck,
+  FriendRidePreview,
+  MedicalCard,
+  MemberCard,
   CashEntry,
   CashSummary,
   Checkin,
@@ -102,7 +106,7 @@ const toClub = (r: Row): Club => ({
   rules: { approveJoins: r.approve_joins, ridesMembersOnly: r.rides_members_only, familyLinks: r.family_links },
   planName: r.plan_name,
   planRenewsAt: r.plan_renews_at,
-  dues: { amountCents: r.dues_cents ?? null, dueDay: r.dues_day ?? 10, pixKey: r.pix_key ?? null }
+  dues: { amountCents: r.dues_cents ?? null, dueDay: r.dues_day ?? 10, pixKey: r.pix_key ?? null, since: r.dues_since ?? null }
 });
 const toDues = (r: Row): DuesPayment => ({
   clubId: r.club_id,
@@ -166,9 +170,28 @@ const toRide = (r: Row): RideWithRsvps => ({
   closedAt: r.closed_at,
   cancelledAt: r.cancelled_at ?? null,
   cancelReason: r.cancel_reason ?? null,
+  inviteToken: r.invite_token ?? null,
   stops: ((r.ride_stops ?? []) as Row[]).map(toStop).sort((a, b) => a.position - b.position),
   rsvps: ((r.rsvps ?? []) as Row[]).map(toRsvp),
   checkins: ((r.checkins ?? []) as Row[]).map(toCheckin)
+});
+
+const toCard = (r: Row): MedicalCard => ({
+  userId: r.user_id,
+  bloodType: r.blood_type ?? null,
+  health: r.health ?? null,
+  emergencyName: r.emergency_name ?? null,
+  emergencyPhone: r.emergency_phone ?? null,
+  birthDate: r.birth_date ?? null,
+  healthPlan: r.health_plan ?? null,
+  updatedAt: r.updated_at ?? null
+});
+const toMemberCard = (r: Row): MemberCard => ({
+  userId: r.userId,
+  name: r.name ?? '?',
+  avatarUrl: r.avatarUrl ?? null,
+  card: r.card ? toCard(r.card) : null,
+  cnhDue: r.cnhDue ?? null
 });
 
 const RIDE_SELECT = '*, ride_stops(*), rsvps(*), checkins(*)';
@@ -644,6 +667,65 @@ export class SupabaseApi implements RoleApi {
     const path = `${folder}/${userId}/${crypto.randomUUID()}.${ext}`;
     must(await this.client.storage.from('photos').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false }));
     return this.client.storage.from('photos').getPublicUrl(path).data.publicUrl;
+  }
+
+  async getMedicalCard() {
+    const userId = await this.uid();
+    const r = must(await this.client.from('medical_cards').select('*').eq('user_id', userId).maybeSingle());
+    return r ? toCard(r) : null;
+  }
+  async saveMedicalCard(input: MedicalCardInput) {
+    const v = medicalCardInput.parse(input);
+    const userId = await this.uid();
+    const r = must(
+      await this.client
+        .from('medical_cards')
+        .upsert(
+          {
+            user_id: userId,
+            blood_type: v.bloodType,
+            health: v.health,
+            emergency_name: v.emergencyName,
+            emergency_phone: v.emergencyPhone,
+            birth_date: v.birthDate,
+            health_plan: v.healthPlan,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'user_id' }
+        )
+        .select()
+        .single()
+    );
+    return toCard(r);
+  }
+  async clubMedicalCards(clubId: string) {
+    return ((must(await this.client.rpc('club_medical_cards', { p_club: clubId })) ?? []) as Row[]).map(toMemberCard);
+  }
+  async rideMedicalCards(rideId: string) {
+    return ((must(await this.client.rpc('ride_medical_cards', { p_ride: rideId })) ?? []) as Row[]).map(toMemberCard);
+  }
+  async memberCardToken(clubId: string) {
+    return must(await this.client.rpc('member_card_token', { p_club: clubId })) as string;
+  }
+  async checkMemberCard(token: string): Promise<CardCheck | null> {
+    return must(await this.client.rpc('check_member_card', { p_token: token })) as CardCheck | null;
+  }
+
+  async listFriendRides() {
+    return must(await this.client.from('rides').select(RIDE_SELECT).is('club_id', null).order('starts_at')).map(toRide);
+  }
+  async listRidePeople(rideId: string): Promise<Profile[]> {
+    return ((must(await this.client.rpc('ride_people', { p_ride: rideId })) ?? []) as Row[]).map(toProfile);
+  }
+  async friendRidePreview(token: string): Promise<FriendRidePreview | null> {
+    const raw = must(await this.client.rpc('friend_ride_preview', { p_token: token.trim() })) as Row | null;
+    if (!raw) return null;
+    const { stops = [], ...rest } = raw;
+    const list = (stops as Row[]).map((x) => ({ ...x, stayMin: null, photoUrl: null }) as Stop);
+    return { ...rest, route: routeLabel({ stops: list }) } as FriendRidePreview;
+  }
+  async joinFriendRide(token: string) {
+    return must(await this.client.rpc('join_friend_ride', { p_token: token.trim() })) as string;
   }
 
   async familyLink(rideId: string) {

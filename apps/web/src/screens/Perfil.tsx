@@ -1,4 +1,4 @@
-import { DEFAULT_NOTIFY_PREFS, fmt, isFinished, levelFor, memberStats, mustTransferBeforeLeaving, ranking, type NotifyPrefs } from '@role/core';
+import { cardComplete, DEFAULT_NOTIFY_PREFS, fmt, isFinished, levelFor, memberStats, mustTransferBeforeLeaving, ranking, type NotifyPrefs } from '@role/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { ConfirmSheet } from '../components/Sheets';
@@ -8,7 +8,7 @@ import { NextRideCard } from '../components/NextRideCard';
 import { Avatar, Chevron, NavBar, Photo, Segmented, Switch, useToast } from '../components/ui';
 import { useEffect, useState } from 'react';
 import { api, appUrl, demo } from '../lib/api';
-import { useKmCredits, useMemberMap, useMotos, useProfile, useRides, useRsvp } from '../lib/queries';
+import { useKmCredits, useMedicalCard, useMemberMap, useMotos, useProfile, useRides, useRsvp } from '../lib/queries';
 import { disableReminders, enableReminders, notificationState, pushAvailable, remindersOn, useNotifyPrefs, useSaveNotifyPrefs } from '../lib/notify';
 import { shareOrCopy } from '../lib/share';
 import { TEXT_SIZES, useTextSize } from '../lib/textSize';
@@ -67,6 +67,8 @@ function PerfilSolo() {
             <Chevron />
           </span>
         </Link>
+
+        <Safety me={me} />
 
         <h2 className="caption">Clube</h2>
         <div className="card inset r16">
@@ -191,6 +193,8 @@ function PerfilClube() {
             <Chevron />
           </span>
         </Link>
+
+        <Safety me={me} club={club.club.name} />
 
         {next && <NextRide ride={next} me={me} clubId={clubId} onCopied={() => toast.show('Link da família copiado')} familyOn={club.club.rules.familyLinks && next.familyLinkEnabled} />}
 
@@ -428,6 +432,38 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
           </span>
           <Chevron />
         </button>}
+      </div>
+    </>
+  );
+}
+/** Ficha de emergência (todos) e carteirinha (quem é de clube). */
+function Safety({ me, club }: { me: string; club?: string }) {
+  const card = useMedicalCard(me);
+  const done = cardComplete(card.data);
+  return (
+    <>
+      <h2 className="caption">Segurança</h2>
+      <div className="card inset">
+        <Link className="row" to="/perfil/ficha" style={{ minHeight: 60, gap: 12, color: 'inherit' }}>
+          <span className="icon-tile" style={{ background: 'var(--red)' }}><Icon name="heart" size={18} /></span>
+          <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+            <span className="row-title">Ficha de emergência</span>
+            <span className="row-sub" style={{ color: card.isSuccess && !done ? 'var(--maybe)' : undefined }}>
+              {done ? `Tipo ${card.data?.bloodType} · contato: ${card.data?.emergencyName ?? 'salvo'}` : 'Tipo sanguíneo e quem avisar num acidente'}
+            </span>
+          </span>
+          <Chevron />
+        </Link>
+        {club && (
+          <Link className="row" to="/carteirinha" style={{ minHeight: 60, gap: 12, color: 'inherit', boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
+            <span className="icon-tile" style={{ background: '#1C1C1E' }}><Icon name="qr" size={18} /></span>
+            <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+              <span className="row-title">Carteirinha do clube</span>
+              <span className="row-sub">Com QR para conferir que você é do {club}</span>
+            </span>
+            <Chevron />
+          </Link>
+        )}
       </div>
     </>
   );

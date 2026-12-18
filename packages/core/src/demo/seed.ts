@@ -3,7 +3,7 @@
 
 import { addMinutes } from '../rides';
 import { addMonths, monthKey } from '../finance';
-import type { CashEntry, Checkin, Club, Comment, Commute, CommuteLog, DuesPayment, FamilyLink, Membership, Moto, MotoDoc, MotoEntry, Post, Profile, Ride, RsvpRow, Stop } from '../types';
+import type { CashEntry, Checkin, Club, Comment, Commute, CommuteLog, DuesPayment, FamilyLink, MedicalCard, Membership, Moto, MotoDoc, MotoEntry, Post, Profile, Ride, RsvpRow, Stop } from '../types';
 
 export interface DemoDb {
   version: number;
@@ -23,9 +23,12 @@ export interface DemoDb {
   docs: MotoDoc[];
   commutes: Commute[];
   commuteLogs: CommuteLog[];
+  medicalCards: MedicalCard[];
+  /** Código do QR da carteirinha de cada membro em cada clube. */
+  cardTokens: Array<{ token: string; clubId: string; userId: string }>;
 }
 
-export const DEMO_VERSION = 8;
+export const DEMO_VERSION = 9;
 
 const photo = (base: string, name: string) => `${base}demo/${name}.jpg`;
 
@@ -175,7 +178,7 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     rules: { approveJoins: true, ridesMembersOnly: true, familyLinks: true },
     planName: 'Clube · até 50 membros',
     planRenewsAt: new Date(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0), (now.getMonth() + 1) % 12, 15).toISOString(),
-    dues: { amountCents: 5000, dueDay: 10, pixKey: 'lobosdaserra@email.com' }
+    dues: { amountCents: 5000, dueDay: 10, pixKey: 'lobosdaserra@email.com', since: addMonths(monthKey(now), -3) }
   };
 
   const rides: Ride[] = [];
@@ -275,6 +278,16 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     ['chegada', 'Paraty', 260, '11:30', null]
   ], { coverUrl: P('adv') });
   rsvp(paraty.id, ['marcos', 'carla', 'pedro', 'renata', 'simone', 'bruno'], 'vou');
+
+  // Rolê entre amigos: a Juliana chamou o Tiago e a Beatriz (que ainda nem é do clube).
+  const turma = makeRide('turma-lumiar', 'Cachoeira em Lumiar', atDay(now, sat + 8, '7:30'), [
+    ['saida', 'Praça da Liberdade, Petrópolis', 0, '7:30', null],
+    ['parada', 'Café em Nova Friburgo', 110, '9:40', 30],
+    ['chegada', 'Lumiar', 140, '10:40', null]
+  ], { createdBy: 'juliana', coverUrl: P('misty'), note: 'Sem pressa: café em Friburgo e o resto do dia na cachoeira. Levem toalha.' });
+  turma.clubId = null;
+  turma.inviteToken = 'turmalumiar';
+  rsvp(turma.id, ['juliana', 'tiago', 'bia'], 'vou');
 
   // Rolês anteriores, com fotos e posts
   const serra = makeRide('serra-orgaos', 'Volta pela Serra dos Órgãos', atDay(now, -8, '7:00'), [
@@ -417,6 +430,8 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     checkins,
     posts,
     familyLinks: [],
+    medicalCards: medicalSeed(now),
+    cardTokens: [],
     ...duesSeed(clubId, memberIds, now),
     ...careSeed(now)
   };
@@ -518,4 +533,18 @@ const careSeed = (now: Date): Pick<DemoDb, 'entries' | 'docs' | 'commutes' | 'co
     commuteLogs.push({ id: `cl${back}`, commuteId: 'cm1', userId: 'rafael', date: ymd(back), done, km: done ? 46 : 0 });
   }
   return { entries, docs, commutes, commuteLogs };
+};
+
+/** Algumas fichas preenchidas, para a diretoria ter o que ver. */
+const medicalSeed = (now: Date): MedicalCard[] => {
+  const at = now.toISOString();
+  const m = now.getMonth() + 1;
+  const bday = (year: number, month: number, day: number) => `${year}-${String(((month - 1 + 12) % 12) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return [
+    { userId: 'marcos', bloodType: 'O+', health: 'Hipertenso, toma losartana.', emergencyName: 'Sandra (esposa)', emergencyPhone: '24999810022', birthDate: bday(1972, m, 28), healthPlan: 'Unimed', updatedAt: at },
+    { userId: 'rafael', bloodType: 'A+', health: null, emergencyName: 'Lúcia (mãe)', emergencyPhone: '24998127744', birthDate: bday(1988, 3, 14), healthPlan: null, updatedAt: at },
+    { userId: 'juliana', bloodType: 'B-', health: 'Alergia a dipirona.', emergencyName: 'Carlos (irmão)', emergencyPhone: '21987001234', birthDate: bday(1993, m, 6), healthPlan: 'Bradesco Saúde', updatedAt: at },
+    { userId: 'tiago', bloodType: 'O-', health: null, emergencyName: 'Paula', emergencyPhone: '24992003311', birthDate: bday(1990, 7, 2), healthPlan: null, updatedAt: at },
+    { userId: 'carla', bloodType: null, health: null, emergencyName: 'Roberto (marido)', emergencyPhone: '24999554411', birthDate: null, healthPlan: null, updatedAt: at }
+  ];
 };

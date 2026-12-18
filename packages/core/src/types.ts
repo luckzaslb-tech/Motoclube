@@ -137,6 +137,8 @@ export interface DuesSettings {
   dueDay: number;
   /** Chave Pix que aparece para os membros. */
   pixKey: string | null;
+  /** Primeiro mês cobrado ("YYYY-MM"). Antes dele ninguém deve nada. */
+  since?: string | null;
 }
 
 /** Pagamento da mensalidade de um mês ("YYYY-MM"). O membro informa; a diretoria confirma. */
@@ -204,7 +206,8 @@ export interface Stop {
 
 export interface Ride {
   id: string;
-  clubId: string;
+  /** null: rolê entre amigos, sem clube. Quem vê é quem entrou pelo link. */
+  clubId: string | null;
   title: string;
   /** Data e hora de saída (ISO). */
   startsAt: string;
@@ -221,6 +224,8 @@ export interface Ride {
   /** Cancelado antes de acontecer: não conta km. */
   cancelledAt?: string | null;
   cancelReason?: string | null;
+  /** Rolê entre amigos: código do link de convite (só quem está no rolê vê). */
+  inviteToken?: string | null;
   stops: Stop[];
 }
 
@@ -317,3 +322,59 @@ export interface NotifyPrefs {
 }
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { rides: true, club: true, commute: true };
+
+export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
+export const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+/**
+ * Ficha de emergência do piloto. Quem vê: a própria pessoa, a diretoria dos
+ * clubes em que ela está e quem organiza um rolê em que ela marcou Vou.
+ */
+export interface MedicalCard {
+  userId: string;
+  bloodType: BloodType | null;
+  /** Alergias, remédios, condições (diabetes, marcapasso...). */
+  health: string | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  /** YYYY-MM-DD */
+  birthDate: string | null;
+  /** Plano de saúde, para o socorro. */
+  healthPlan: string | null;
+  updatedAt: string | null;
+}
+
+/** Ficha de alguém vista pela diretoria ou pelo organizador do rolê. */
+export interface MemberCard {
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  card: MedicalCard | null;
+  /** Vencimento da CNH cadastrada na garagem, se houver. */
+  cnhDue: string | null;
+}
+
+/** O que a página pública da carteirinha mostra para quem escaneia o QR. */
+export interface CardCheck {
+  firstName: string;
+  avatarUrl: string | null;
+  clubName: string;
+  clubInitials: string;
+  badgeColor: string | null;
+  role: Role;
+  memberSince: string;
+  active: boolean;
+}
+
+/** Prévia do convite para um rolê entre amigos. */
+export interface FriendRidePreview {
+  rideId: string;
+  title: string;
+  startsAt: string;
+  route: string;
+  km: number;
+  coverUrl: string | null;
+  organizer: { firstName: string; avatarUrl: string | null };
+  going: number;
+  finished: boolean;
+}

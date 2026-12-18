@@ -41,6 +41,7 @@ export function SemClube() {
 
         <div className="card inset">
           <Option to="/garagem" icon="garagem" color="var(--go)" title={hasMoto ? 'Sua garagem' : 'Cadastrar sua moto'} text="O app avisa troca de óleo, corrente, revisão e o vencimento do IPVA." />
+          <Option to="/amigos" icon="addPerson" color="var(--maybe)" title="Rolê com os amigos" text="Monte o roteiro e chame a turma por link. Não precisa de clube." />
         </div>
 
         <h2 className="caption">Andar com um clube</h2>

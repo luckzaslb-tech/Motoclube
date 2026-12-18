@@ -44,7 +44,7 @@ describe('mensalidade e caixa', () => {
     const api = make();
     api.signInAs('marcos');
     const c = await api.updateDues('lobos', { amountCents: 6000, dueDay: 5, pixKey: ' 21999990000 ' });
-    expect(c.dues).toEqual({ amountCents: 6000, dueDay: 5, pixKey: '21999990000' });
+    expect(c.dues).toMatchObject({ amountCents: 6000, dueDay: 5, pixKey: '21999990000' });
     api.signInAs('juliana');
     await expect(api.updateDues('lobos', { amountCents: 1, dueDay: 5, pixKey: null })).rejects.toThrow('diretores');
   });
