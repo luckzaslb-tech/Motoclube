@@ -43,7 +43,7 @@ export const ITEM_ICON: Record<MaintItem, IconName> = {
 
 export const KIND_ICON: Record<EntryKind, IconName> = { abastecimento: 'fuel', manutencao: 'wrench', gasto: 'coin' };
 export const KIND_LABEL: Record<EntryKind, string> = { abastecimento: 'Abastecimento', manutencao: 'Manutenção', gasto: 'Gasto' };
-export const KIND_COLOR: Record<EntryKind, string> = { abastecimento: '#14B8A6', manutencao: '#8E6E53', gasto: '#5E5CE6' };
+export const KIND_COLOR: Record<EntryKind, string> = { abastecimento: 'var(--label)', manutencao: 'var(--placa-line)', gasto: 'var(--faixa)' };
 
 /** O que falta para o item, em uma linha: "Faltam 800 km ou 14 dias", "Passou 300 km". */
 export const remainingText = (s: MaintStatus): string => {

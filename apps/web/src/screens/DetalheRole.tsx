@@ -1,9 +1,11 @@
-import { attended, destination, fmt, googleMapsUrl, isCancelled, isFinished, isLive, MAPS_MAX_WAYPOINTS, midStops, nextStop, rideDistance, routeLabel, wazeUrl, type RideWithRsvps, type RsvpStatus } from '@role/core';
+import { attended, destination, fmt, googleMapsUrl, isCancelled, isFinished, isLive, isRoundTrip, MAPS_MAX_WAYPOINTS, midStops, nextStop, rideDistance, routeLabel, wazeUrl, type RideWithRsvps, type RsvpStatus } from '@role/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { RideBills } from '../components/Bills';
 import { RideCostCard, RideWeather } from '../components/RideExtras';
+import { Placa, placaRows } from '../components/Placa';
 import { RouteMap } from '../components/RouteMap';
 import { Timeline } from '../components/Timeline';
 import { Avatar, ErrorNote, Faces, NavBar, Photo, Sheet, Skeleton, Switch, useToast } from '../components/ui';
@@ -28,7 +30,7 @@ function Navigate({ ride, me }: { ride: RideWithRsvps; me: string }) {
       <h2 className="caption" style={{ margin: 0, padding: '16px 16px 6px' }}>Navegar</h2>
       {gmaps && (
         <a className="row" style={{ minHeight: 56, color: 'inherit', textDecoration: 'none' }} href={gmaps} target="_blank" rel="noopener noreferrer">
-          <span className="icon-tile" style={{ background: 'var(--go)' }}>
+          <span className="icon-tile">
             <Icon name="pin" size={18} />
           </span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -40,7 +42,7 @@ function Navigate({ ride, me }: { ride: RideWithRsvps; me: string }) {
       )}
       {next && (
         <a className="row row-sep" style={{ minHeight: 56, color: 'inherit', textDecoration: 'none' }} href={wazeUrl(next)} target="_blank" rel="noopener noreferrer">
-          <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+          <span className="icon-tile">
             <Icon name="navigate" size={16} />
           </span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -179,7 +181,7 @@ export function DetalheRole() {
     <div className={`page flush ${finished ? 'no-tabs' : 'with-bottom'}`}>
       <NavBar
         over
-        threshold={380}
+        threshold={260}
         title={r.title}
         left={
           <Link className="circle-btn tap" to={back} aria-label="Voltar para rolês" style={{ marginLeft: 4 }}>
@@ -203,16 +205,16 @@ export function DetalheRole() {
       />
       {toast.node}
 
-      <header style={{ position: 'relative', height: 'calc(460px + var(--top))', color: '#fff' }}>
+      <header style={{ position: 'relative', height: 'calc(330px + var(--top))', color: '#fff' }}>
         <Photo url={r.coverUrl} position="50% 55%" style={{ position: 'absolute', inset: 0 }} />
         <div className="gradient-top" style={{ height: 120, background: 'linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0))' }} />
         <div className="gradient-bottom" style={{ height: 260, background: 'linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.7))' }} />
         <div className="enter stack" style={{ position: 'absolute', left: 20, right: 20, bottom: 22, gap: 6 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: '0.03em', color: 'rgba(255,255,255,0.9)' }}>
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>
             {cancelled
-              ? `${fmt.dayLabel(r.startsAt).toUpperCase()} · CANCELADO`
+              ? `${fmt.dayLabel(r.startsAt)}, cancelado`
               : finished
-                ? `${fmt.dayLabel(r.startsAt).toUpperCase()} · CONCLUÍDO`
+                ? `${fmt.dayLabel(r.startsAt)}, concluído`
                 : fmt.rideKicker(r.startsAt)}
           </span>
           <h1 style={{ fontSize: 40, lineHeight: 1.02, fontWeight: 700, letterSpacing: '-0.03em' }}>{r.title}</h1>
@@ -238,6 +240,16 @@ export function DetalheRole() {
             </span>
           </section>
         )}
+        <Placa
+          label={`${routeLabel(r)}, ${fmt.km(rideDistance(r))}`}
+          rows={placaRows(r.stops)}
+          foot={
+            <>
+              <span>{destination(r)?.time ? `Chegada às ${destination(r)!.time}` : fmt.km(rideDistance(r))}{isRoundTrip(r) ? `, ${fmt.km(rideDistance(r))} com a volta` : ''}</span>
+              <span>{fmt.plural(midStops(r).length, 'parada', 'paradas')}, {ROAD[r.roadType].toLowerCase()}</span>
+            </>
+          }
+        />
         <section aria-label="Quem vai" className="card r18 p16" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Faces size={36} overlap={10} people={going.slice(0, 5).map((x) => person(x.userId))} />
           <span className="stack" style={{ gap: 1 }}>
@@ -262,12 +274,8 @@ export function DetalheRole() {
           </span>
         </section>
 
-        <div className="stats two">
-          <Big k="Distância" v={fmt.number(rideDistance(r))} unit="km" />
-          <Big k="Chegada prevista" v={destination(r)?.time ?? '—'} />
-          <Big k="Paradas" v={String(midStops(r).length)} />
-          <Big k="Estrada" v={ROAD[r.roadType]} />
-        </div>
+        {/* No rolê e depois dele a conta é o assunto; antes, fica mais abaixo. */}
+        {!cancelled && (live || finished) && <RideBills rideId={r.id} me={me} />}
 
         {queued.length > 0 && (
           <section aria-label="Check-in esperando sinal" className="card r18 p16" style={{ display: 'flex', gap: 12, alignItems: 'center', boxShadow: 'inset 0 0 0 1.5px var(--maybe)' }}>
@@ -354,11 +362,12 @@ export function DetalheRole() {
         {!finished && !cancelled && <RideCostCard ride={r} me={me} />}
 
         {!finished && !cancelled && <Navigate ride={r} me={me} />}
+        {!cancelled && !live && !finished && <RideBills rideId={r.id} me={me} />}
 
         {friends && !finished && !cancelled && (
           <section aria-label="Chamar amigos" className="card r18">
             <button className="row" style={{ minHeight: 60, width: '100%', border: 0, background: 'none', textAlign: 'left' }} onClick={() => setSheet('convidar')}>
-              <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+              <span className="icon-tile">
                 <Icon name="addPerson" size={18} />
               </span>
               <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -390,7 +399,7 @@ export function DetalheRole() {
             <h2 className="caption" style={{ margin: 0, padding: '16px 16px 6px' }}>Durante o rolê</h2>
             {r.checkinsEnabled && (
               <div className="row" style={{ minHeight: 56 }}>
-                <span className="icon-tile" style={{ background: 'var(--go)' }}>
+                <span className="icon-tile">
                   <Icon name="pinCheck" size={18} />
                 </span>
                 <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -401,7 +410,7 @@ export function DetalheRole() {
             )}
             {r.checkinsEnabled && geoSupported() && r.stops.some((s) => s.lat != null && s.lon != null) && (
               <div className="row row-sep" style={{ minHeight: 56 }}>
-                <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+                <span className="icon-tile">
                   <Icon name="navigate" size={16} />
                 </span>
                 <label htmlFor="gps-cheguei" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -426,7 +435,7 @@ export function DetalheRole() {
             )}
             {familyOn && (
               <button className="row" style={{ minHeight: 56 }} onClick={sendFamily}>
-                <span className="icon-tile" style={{ background: 'var(--maybe)' }}>
+                <span className="icon-tile">
                   <Icon name="home" size={18} />
                 </span>
                 <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -573,13 +582,3 @@ export function DetalheRole() {
   );
 }
 
-function Big({ k, v, unit }: { k: string; v: string; unit?: string }) {
-  return (
-    <div className="stat big">
-      <span className="k">{k}</span>
-      <span className="v">
-        {v} {unit && <small>{unit}</small>}
-      </span>
-    </div>
-  );
-}

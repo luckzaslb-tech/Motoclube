@@ -27,7 +27,7 @@ export function CardRow({ m, sep, showCnh = true }: { m: MemberCard; sep?: boole
           {c?.health && <span style={{ fontSize: 14, lineHeight: 1.4, color: 'var(--red)' }}>{c.health}</span>}
           {c?.emergencyPhone && (
             <a href={`tel:${c.emergencyPhone}`} style={{ fontSize: 15, color: 'var(--tint)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Icon name="bell" size={14} />
+              <Icon name="phone" size={15} />
               {c.emergencyName ? `${c.emergencyName}: ` : ''}
               {formatPhone(c.emergencyPhone)}
             </a>

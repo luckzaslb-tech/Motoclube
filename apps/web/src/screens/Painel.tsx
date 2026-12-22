@@ -101,7 +101,7 @@ export function Painel() {
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Convites</h2>
         <div className="card r16">
           <button className="row" onClick={() => setInviting(true)}>
-            <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+            <span className="icon-tile">
               <Icon name="qr" size={18} strokeWidth={2} />
             </span>
             <span className="grow row-title">Link e QR code do clube</span>
@@ -188,7 +188,7 @@ export function Painel() {
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Diretoria</h2>
         <div className="card r16">
           <Link className="row" to="/relatorios">
-            <span className="icon-tile" style={{ background: 'var(--tint)' }}>
+            <span className="icon-tile">
               <Icon name="stack" size={18} />
             </span>
             <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -212,7 +212,7 @@ export function Painel() {
         <h2 className="caption" style={{ margin: '26px 16px 8px' }}>Dinheiro</h2>
         <div className="card r16">
           <Link className="row" to="/caixa">
-            <span className="icon-tile" style={{ background: 'var(--go)' }}>
+            <span className="icon-tile">
               <Icon name="cash" size={19} />
             </span>
             <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>

@@ -72,6 +72,13 @@ export interface MotoDoc {
   note: string | null;
 }
 
+export interface CommutePoint {
+  /** Como a pessoa chama o lugar: "Casa", "Trabalho". */
+  name: string;
+  lat: number;
+  lon: number;
+}
+
 /**
  * Trajeto fixo do dia a dia (casa-trabalho, por exemplo). É privado e não
  * entra em ranking, nível nem conquistas do clube: só soma no odômetro da
@@ -84,13 +91,20 @@ export interface Commute {
   name: string;
   /** Km rodados num dia de trajeto (ida e volta já somadas). */
   kmPerDay: number;
-  /** Dias da semana: 0 = domingo … 6 = sábado. */
+  /** Dias da semana: 0 = domingo … 6 = sábado. Vazio = sem dia fixo, a pessoa marca quando roda. */
   days: number[];
   /** Hora do lembrete, HH:MM. */
   remindAt: string;
   active: boolean;
   /** YYYY-MM-DD: dias antes disso não são cobrados. */
   startsOn: string;
+  /** Lugares na ordem da ida. Vazio quando só o km foi informado. */
+  stops: CommutePoint[];
+  roundTrip: boolean;
+  /** Hora de sair, HH:MM. */
+  departAt: string | null;
+  /** Minutos da ida, pela estrada. */
+  minutes: number | null;
 }
 
 /** Resposta a um dia de trajeto. `km` guarda o que foi somado ao odômetro. */
@@ -312,6 +326,31 @@ export interface KmCredit {
 }
 
 /** Avisos por push que a pessoa quer receber. */
+/** Uma conta do rolê (almoço, pedágio) que alguém pagou e o grupo divide. */
+export interface Bill {
+  id: string;
+  rideId: string;
+  title: string;
+  /** Quem pagou no lugar e recebe dos outros. */
+  payerId: string;
+  /** Chave Pix de quem pagou, no formato do banco. null: combinam por fora. */
+  pixKey: string | null;
+  totalCents: number;
+  createdAt: string;
+  /** Último "Lembrar quem falta". */
+  remindedAt: string | null;
+  shares: BillShare[];
+}
+
+export interface BillShare {
+  userId: string;
+  /** Quantas pessoas esta parte cobre. */
+  people: number;
+  amountCents: number;
+  /** aberto → "Já paguei" (informado) → quem recebeu confirma. */
+  status: 'aberto' | 'informado' | 'confirmado';
+}
+
 export interface NotifyPrefs {
   /** Rolê novo, remarcado, cancelado e o lembrete antes da saída. */
   rides: boolean;
@@ -319,9 +358,11 @@ export interface NotifyPrefs {
   club: boolean;
   /** Lembrete do trajeto fixo. */
   commute: boolean;
+  /** Contas divididas: sua parte, quem pagou e lembretes. */
+  bills: boolean;
 }
 
-export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { rides: true, club: true, commute: true };
+export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { rides: true, club: true, commute: true, bills: true };
 
 export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 export const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];

@@ -43,15 +43,18 @@ export default function RealMap({
   stops,
   height = 210,
   label,
-  marker
+  marker,
+  center
 }: {
   stops: MapStop[];
+  /** Para onde olhar enquanto nenhum lugar foi escolhido. */
+  center?: { lat: number; lon: number; zoom: number };
   height?: number;
   label: string;
   marker?: { fraction: number; avatar?: string | null };
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const key = stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(';');
+  const key = stops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join(';') || (center ? `${center.lat},${center.lon},${center.zoom}` : '');
 
   useEffect(() => {
     const el = box.current;
@@ -74,7 +77,8 @@ export default function RealMap({
     }).addTo(map);
 
     const pts = sorted.map((s): [number, number] => [s.lat, s.lon]);
-    map.fitBounds(L.latLngBounds(pts).pad(0.18), { maxZoom: 14 });
+    if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.18), { maxZoom: 14 });
+    else map.setView([center?.lat ?? -15.8, center?.lon ?? -47.9], center?.zoom ?? 4);
 
     const casing = L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(map);
     const line = L.polyline(pts, { color: tint, weight: 4.5, opacity: 0.95, lineCap: 'round', lineJoin: 'round', dashArray: '2 8' }).addTo(map);

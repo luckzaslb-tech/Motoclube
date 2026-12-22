@@ -13,6 +13,9 @@ importers:
       '@fontsource-variable/instrument-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/overpass':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@role/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -608,6 +611,9 @@ packages:
 
   '@fontsource-variable/instrument-sans@5.3.1':
     resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
+
+  '@fontsource-variable/overpass@5.3.1':
+    resolution: {integrity: sha512-U3b+g98S8J5mNzrl/NhHfZSQTUiExVGJX1Qb8RGjVGWwbEHk0/YwOLioZiXCmBP1qGRqtY4l09lUye4LHPv6nw==}
 
   '@isaacs/cliui@9.0.0':
     resolution: {integrity: sha512-AokJm4tuBHillT+FpMtxQ60n8ObyXBatq7jD2/JA9dxbDDokKQm8KMht5ibGzLVU9IJDIKK4TPKgMHEYMn3lMg==}
@@ -3149,6 +3155,8 @@ snapshots:
   '@exodus/bytes@1.16.0': {}
 
   '@fontsource-variable/instrument-sans@5.3.1': {}
+
+  '@fontsource-variable/overpass@5.3.1': {}
 
   '@isaacs/cliui@9.0.0': {}
 

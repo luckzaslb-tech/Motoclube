@@ -25,7 +25,7 @@ export function FirstSteps() {
     { done: !!map.get(me)?.profile.avatarUrl, icon: 'camera', title: 'Colocar sua foto', text: 'Para o pessoal te reconhecer na estrada.', to: '/perfil/editar' },
     { done: (motos.data ?? []).length > 0, icon: 'garagem', title: 'Cadastrar sua moto', text: 'A garagem avisa óleo, corrente e IPVA.', to: '/garagem' },
     { done: (rides.data ?? []).some((r) => r.rsvps.some((x) => x.userId === me)), icon: 'roles', title: 'Confirmar um rolê', text: 'Diga se vai no próximo.', to: '/roles' },
-    { done: (commutes.data ?? []).length > 0, icon: 'road', title: 'Trajeto do dia a dia', text: 'Opcional: soma os km no odômetro.', to: '/garagem' }
+    { done: (commutes.data ?? []).length > 0, icon: 'road', title: 'Trajeto do dia a dia', text: 'Opcional: soma os km no odômetro.', to: '/trajetos' }
   ];
   const doneCount = steps.filter((s) => s.done).length;
   if (doneCount === steps.length) return null;

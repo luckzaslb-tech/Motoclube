@@ -110,6 +110,19 @@ export const cashEntryInput = z.object({
 export type CashEntryInput = z.input<typeof cashEntryInput>;
 export const monthInput = month;
 
+/** Conta do rolê. O total é a soma das partes; quem salva é quem pagou. */
+export const billInput = z.object({
+  rideId: z.string().min(1),
+  title: z.string().trim().min(2, 'Do que foi a conta?').max(40, 'Nome longo demais'),
+  pixKey: z.string().trim().max(77, 'Chave Pix longa demais').nullable(),
+  shares: z
+    .array(z.object({ userId: z.string().min(1), people: z.number().int().min(1).max(20), amountCents: cents }))
+    .min(1, 'Escolha quem divide a conta')
+    .max(200)
+    .refine((s) => new Set(s.map((x) => x.userId)).size === s.length, 'Tem gente repetida na conta')
+});
+export type BillInput = z.input<typeof billInput>;
+
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 const maintItem = z.enum(['oleo', 'corrente', 'relacao', 'pneus', 'freio', 'revisao']);
 
@@ -152,9 +165,17 @@ export const commuteInput = z.object({
   motoId: z.string().min(1, 'Escolha a moto'),
   name: z.string().trim().min(1, 'Dê um nome ao trajeto').max(40),
   kmPerDay: z.number().int('Use km inteiros').min(1, 'Quantos km por dia?').max(2000),
-  days: z.array(z.number().int().min(0).max(6)).min(1, 'Escolha pelo menos um dia').max(7),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
   remindAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida'),
-  active: z.boolean()
+  active: z.boolean(),
+  stops: z
+    .array(z.object({ name: z.string().trim().min(1, 'Dê um nome ao lugar').max(80), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
+    .max(8, 'São no máximo 8 lugares')
+    .refine((s) => s.length !== 1, 'Escolha a saída e a chegada')
+    .default([]),
+  roundTrip: z.boolean().default(true),
+  departAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida').nullable().default(null),
+  minutes: z.number().int().min(0).max(6000).nullable().default(null)
 });
 export type CommuteInput = z.input<typeof commuteInput>;
 export const inviteCode = z

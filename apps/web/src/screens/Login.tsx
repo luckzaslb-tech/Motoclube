@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Avatar, BackLink, ErrorNote, NavBar } from '../components/ui';
 import { api, appUrl, demo } from '../lib/api';
@@ -137,6 +137,7 @@ export function Login() {
           )}
         </div>
         <ErrorNote error={error} />
+        <Link className="footnote muted" to="/privacidade" style={{ textAlign: 'center' }}>Política de privacidade</Link>
 
         {demo && (
           <section className="stack gap-8" style={{ marginTop: 24 }}>

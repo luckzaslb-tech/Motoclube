@@ -109,7 +109,7 @@ function Mensalidade({ members }: { members: Member[] }) {
       {informed.length > 0 && (
         <Link className="card r16 row" to="/caixa" style={{ minHeight: 56, color: 'inherit', boxShadow: 'inset 0 0 0 1.5px var(--maybe)' }}>
           <Icon name="clock" size={20} color="var(--maybe)" />
-          <span className="grow row-title">{fmt.plural(informed.length, 'pessoa avisou', 'pessoas avisaram')} que pagou. Confira no Caixa.</span>
+          <span className="grow row-title">{fmt.plural(informed.length, 'pessoa avisou que pagou', 'pessoas avisaram que pagaram')}. Confira no Caixa.</span>
           <Chevron />
         </Link>
       )}

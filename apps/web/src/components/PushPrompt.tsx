@@ -35,7 +35,7 @@ export function PushPrompt() {
   return (
     <section aria-label="Ligar avisos" className="card r18 p16 stack" style={{ gap: 10, marginTop: 12 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <span className="icon-tile" style={{ background: 'var(--tint)', flexShrink: 0 }}>
+        <span className="icon-tile">
           <Icon name="bell" size={18} strokeWidth={2} />
         </span>
         <span className="stack" style={{ gap: 2 }}>

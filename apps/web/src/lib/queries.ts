@@ -38,7 +38,6 @@ export const useCashSummary = (clubId: string) => useQuery({ queryKey: ['cash-su
 export const useEntries = (me: string) => useQuery({ queryKey: ['entries', me], queryFn: () => api.listEntries() });
 export const useDocs = (me: string) => useQuery({ queryKey: ['docs', me], queryFn: () => api.listDocs() });
 
-/** Quantas coisas da garagem pedem atenção. Vai como bolinha na aba. */
 export const useCommutes = (me: string) => useQuery({ queryKey: ['commutes', me], queryFn: () => api.listCommutes() });
 export const useCommuteLogs = (me: string) => useQuery({ queryKey: ['commuteLogs', me], queryFn: () => api.listCommuteLogs() });
 
@@ -64,12 +63,12 @@ export const useAnswerCommute = (me: string) => {
   });
 };
 
+/** Quantas coisas da garagem pedem atenção. Vai como bolinha na aba. */
 export const useCareAlerts = (me: string) => {
   const motos = useMotos(me);
   const entries = useEntries(me);
   const docs = useDocs(me);
-  const pending = usePendingCommutes(me);
-  return careAlerts(motos.data ?? [], entries.data ?? [], docs.data ?? []) + pending.length;
+  return careAlerts(motos.data ?? [], entries.data ?? [], docs.data ?? []);
 };
 
 /** Depois de mexer na garagem: motos (odômetro), diário, documentos e membros (moto principal). */

@@ -43,7 +43,9 @@ Sem configurar nada, o app roda em **modo demo**: o clube "Lobos da Serra MC" co
    - `20261218000000_mensalidade_caixa.sql`: mensalidade e caixa do clube;
    - `20261219000000_family_view_coords.sql`: coordenadas das paradas na página da família (mapa de verdade);
    - `20261220000000_avisos_e_checkin_offline.sql`: avisos do clube por push (fila, preferências, gatilhos) e check-in feito sem sinal.
-   - `20261221000000_ficha_relatorios_amigos.sql`: ficha de emergência, carteirinha com QR, mês em que a mensalidade começou (para o relatório de inadimplência) e rolê entre amigos (sem clube, com link de convite).
+   - `20261221000000_ficha_relatorios_amigos.sql`: ficha de emergência, carteirinha com QR, mês em que a mensalidade começou (para o relatório de inadimplência) e rolê entre amigos (sem clube, com link de convite);
+   - `20261222000000_trajetos_com_mapa.sql`: trajetos do dia a dia com lugares no mapa, ida e volta, hora de saída e sem dia fixo. Rode antes de publicar o app novo;
+   - `20261223000000_rachar_conta.sql`: rachar a conta do rolê (cada um paga direto por Pix, quem pagou confirma) e o ajuste para desligar esses avisos.
 
    Com o Supabase CLI, `supabase link` e `supabase db push` fazem o mesmo.
 3. Em **Authentication → Providers**:
@@ -99,7 +101,7 @@ Qualquer hospedagem de site estático serve (Vercel, Netlify, Cloudflare Pages).
 - a página da família funciona sem conta e expira quando o rolê termina;
 - o km só conta depois do fim do rolê.
 
-`supabase/tests/avisos.sql` (depois de todas as migrações) mostra quem recebe cada aviso e testa o check-in enviado depois, sem sinal.
+`supabase/tests/avisos.sql` (depois de todas as migrações) mostra quem recebe cada aviso e testa o check-in enviado depois, sem sinal. `supabase/tests/contas.sql` testa o rachar a conta: quem vê, quem confirma e quem recebe aviso.
 
 ```bash
 createdb role_test

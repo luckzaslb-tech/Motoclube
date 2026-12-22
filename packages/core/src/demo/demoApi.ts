@@ -3,9 +3,9 @@ import { buildFamilyView } from '../family';
 import { firstName, initials } from '../format';
 import { isFinished, kmCredits as computeCredits, rideDistance, rideWindow, routeLabel } from '../rides';
 import { cashSummary as computeCash, monthKey } from '../finance';
-import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
-import { DEFAULT_NOTIFY_PREFS, type CardCheck, type FriendRidePreview, type MedicalCard, type MemberCard, type Profile, type CashEntry, type Checkin, type Club, type ClubRules, type Member, type Membership, type NotifyPrefs, type Post, type Ride, type RsvpStatus } from '../types';
+import { billInput, cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { BillInput, CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { DEFAULT_NOTIFY_PREFS, type Bill, type CardCheck, type FriendRidePreview, type MedicalCard, type MemberCard, type Profile, type CashEntry, type Checkin, type Club, type ClubRules, type Member, type Membership, type NotifyPrefs, type Post, type Ride, type RsvpStatus } from '../types';
 import { buildSeed, DEMO_VERSION, type DemoDb } from './seed';
 
 export interface KeyValueStore {
@@ -262,13 +262,14 @@ export class DemoApi implements RoleApi {
     const v = commuteInput.parse(input);
     const me = this.me();
     if (!this.db.motos.some((m) => m.id === v.motoId && m.userId === me)) throw new DemoError('Moto não encontrada.');
-    const fields = { motoId: v.motoId, name: v.name, kmPerDay: v.kmPerDay, days: [...new Set(v.days)].sort(), remindAt: v.remindAt, active: v.active };
+    const fields = { motoId: v.motoId, name: v.name, kmPerDay: v.kmPerDay, days: [...new Set(v.days)].sort(), remindAt: v.remindAt, active: v.active, stops: v.stops, roundTrip: v.roundTrip, departAt: v.departAt, minutes: v.minutes };
     let c = v.id ? this.db.commutes.find((x) => x.id === v.id && x.userId === me) : undefined;
     if (!c) {
       const t = this.now();
       const startsOn = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
       c = { id: uid(), userId: me, startsOn, ...fields };
-      this.db.commutes.push(c);
+      // Do mais novo para o mais antigo, como o banco devolve.
+      this.db.commutes.unshift(c);
     } else {
       Object.assign(c, fields);
     }
@@ -337,6 +338,8 @@ export class DemoApi implements RoleApi {
     this.db.familyLinks = this.db.familyLinks.filter((x) => x.userId !== me);
     this.db.medicalCards = this.db.medicalCards.filter((x) => x.userId !== me);
     this.db.cardTokens = this.db.cardTokens.filter((x) => x.userId !== me);
+    this.db.bills = this.db.bills.filter((b) => b.payerId !== me && rideIds.has(b.rideId));
+    for (const b of this.db.bills) b.shares = b.shares.filter((s) => s.userId !== me);
     this.db.posts = this.db.posts.filter((p) => p.authorId !== me);
     for (const p of this.db.posts) {
       p.likedBy = p.likedBy.filter((u) => u !== me);
@@ -354,6 +357,7 @@ export class DemoApi implements RoleApi {
     this.db.rsvps = this.db.rsvps.filter((x) => !rideIds.has(x.rideId));
     this.db.checkins = this.db.checkins.filter((x) => !rideIds.has(x.rideId));
     this.db.posts = this.db.posts.filter((p) => p.clubId !== clubId);
+    this.db.bills = this.db.bills.filter((b) => !rideIds.has(b.rideId));
   }
   /** Quem sai do clube deixa de constar nos rolês que ainda não aconteceram. */
   private dropFromUpcoming(clubId: string, userId: string) {
@@ -976,6 +980,78 @@ export class DemoApi implements RoleApi {
   }
 
   /* --------------------------- Rolê entre amigos --------------------------- */
+
+  /** Só quem pagou e quem divide enxergam a conta. */
+  private bill(billId: string): Bill {
+    const me = this.me();
+    const b = this.db.bills.find((x) => x.id === billId && (x.payerId === me || x.shares.some((s) => s.userId === me)));
+    if (!b) throw new DemoError('Conta não encontrada.');
+    return b;
+  }
+  private myBill(billId: string): Bill {
+    const b = this.bill(billId);
+    if (b.payerId !== this.me()) throw new DemoError('Só quem pagou a conta pode fazer isso.');
+    return b;
+  }
+  async listBills(rideId?: string): Promise<Bill[]> {
+    const me = this.me();
+    return this.db.bills
+      .filter((b) => (!rideId || b.rideId === rideId) && (b.payerId === me || b.shares.some((s) => s.userId === me)))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((b) => ({ ...b, shares: b.shares.map((s) => ({ ...s })) }));
+  }
+  async createBill(input: BillInput): Promise<Bill> {
+    const v = billInput.parse(input);
+    const me = this.me();
+    const r = this.ride(v.rideId);
+    this.requireRide(r);
+    if (!v.shares.some((s) => s.userId !== me)) throw new DemoError('Escolha pelo menos mais uma pessoa.');
+    const inRide = (u: string) =>
+      r.createdBy === u || this.db.rsvps.some((x) => x.rideId === r.id && x.userId === u) || (!!r.clubId && this.membership(r.clubId, u)?.status === 'ativo');
+    if (!v.shares.every((s) => inRide(s.userId))) throw new DemoError('Tem gente na conta que não é deste rolê.');
+    const b: Bill = {
+      id: uid(),
+      rideId: v.rideId,
+      title: v.title,
+      payerId: me,
+      pixKey: v.pixKey || null,
+      totalCents: v.shares.reduce((s, x) => s + x.amountCents, 0),
+      createdAt: this.now().toISOString(),
+      remindedAt: null,
+      shares: v.shares.map((s) => ({ ...s, status: s.userId === me ? 'confirmado' : 'aberto' }))
+    };
+    this.db.bills.push(b);
+    this.save();
+    return { ...b, shares: b.shares.map((s) => ({ ...s })) };
+  }
+  async informBillPaid(billId: string, paid: boolean) {
+    const me = this.me();
+    const s = this.bill(billId).shares.find((x) => x.userId === me);
+    if (!s) throw new DemoError('Você não está nesta conta.');
+    if (s.status === 'confirmado') return;
+    s.status = paid ? 'informado' : 'aberto';
+    this.save();
+  }
+  async setBillPaid(billId: string, userId: string, paid: boolean) {
+    const b = this.myBill(billId);
+    const s = b.shares.find((x) => x.userId === userId && userId !== b.payerId);
+    if (!s) throw new DemoError('Pessoa não encontrada nesta conta.');
+    s.status = paid ? 'confirmado' : 'aberto';
+    this.save();
+  }
+  async remindBill(billId: string) {
+    const b = this.myBill(billId);
+    if (b.remindedAt && this.now().getTime() - Date.parse(b.remindedAt) < 12 * 3_600_000) throw new DemoError('Você já lembrou o pessoal hoje. Espere um pouco para mandar outro aviso.');
+    const n = b.shares.filter((s) => s.status === 'aberto').length;
+    if (n) b.remindedAt = this.now().toISOString();
+    this.save();
+    return n;
+  }
+  async deleteBill(billId: string) {
+    const b = this.myBill(billId);
+    this.db.bills = this.db.bills.filter((x) => x !== b);
+    this.save();
+  }
 
   async listFriendRides() {
     const me = this.me();

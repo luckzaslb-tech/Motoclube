@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       title: 'Fez o trajeto hoje?',
       body: `${d.name} · ${d.km_per_day} km. Toque para confirmar.`,
       tag: `trajeto-${d.commute_id}`,
-      url: '/garagem'
+      url: '/trajetos'
     });
     for (const s of byUser.get(d.user_id) ?? []) {
       try {

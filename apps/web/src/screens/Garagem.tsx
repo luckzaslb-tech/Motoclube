@@ -1,21 +1,26 @@
 import {
-  commuteDayLabel,
-  commuteEstimate,
-  commuteKmInMonth,
-  daysText,
-  type Commute,
-  type CommuteLog,
+  beforeRide,
+  csvMoney,
+  dailyKm,
+  daysUntilDue,
   docLabel,
   docStatus,
   fmt,
   fuelStats,
+  isCancelled,
+  isFinished,
   litersText,
   maintenanceStatus,
   maintLabel,
   money,
   moneyShort,
+  rideDistance,
+  spendByMonth,
   spendSummary,
   styleLabel,
+  toCsv,
+  toYmd,
+  type Commute,
   type EntryKind,
   type MaintItem,
   type MaintStatus,
@@ -23,14 +28,16 @@ import {
   type MotoDoc,
   type MotoEntry
 } from '@role/core';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CommuteHistorySheet, CommuteSheet, DocSheet, EntrySheet, ItemSheet, OdoSheet } from '../components/GarageSheets';
-import { Icon } from '../components/Icon';
+import { DocSheet, EntrySheet, ItemSheet, OdoSheet } from '../components/GarageSheets';
+import { Icon, type IconName } from '../components/Icon';
+import { Cluster } from '../components/MotoCluster';
 import { MotoSheet } from '../components/MotoSheet';
-import { Chevron, NavBar, Photo, Segmented } from '../components/ui';
+import { Chevron, ErrorNote, NavBar, Photo, Segmented } from '../components/ui';
+import { downloadCsv, slug } from '../lib/download';
 import { ITEM_ICON, KIND_COLOR, KIND_ICON, KIND_LABEL, STATE_COLOR, STATE_LABEL, dueText, remainingText, shortDate } from '../lib/garage';
-import { useAnswerCommute, useCommuteLogs, useCommutes, useDocs, useEntries, useMotos, usePendingCommutes } from '../lib/queries';
+import { useCommutes, useDocs, useEntries, useMotos, usePendingCommutes, useRides } from '../lib/queries';
 import { useMe } from '../lib/session';
 import { badgeKeys, LevelRing, useGarageStats, useNewBadges } from './Conquistas';
 
@@ -39,9 +46,7 @@ type Open =
   | { t: 'entry'; kind: EntryKind; entry?: MotoEntry; items?: MaintItem[] }
   | { t: 'item'; status: MaintStatus }
   | { t: 'doc'; doc?: MotoDoc }
-  | { t: 'odo' }
-  | { t: 'commute'; commute?: Commute }
-  | { t: 'commuteHistory'; commute: Commute };
+  | { t: 'odo' };
 
 export function Garagem() {
   const { me } = useMe();
@@ -49,7 +54,6 @@ export function Garagem() {
   const entries = useEntries(me);
   const docs = useDocs(me);
   const commutes = useCommutes(me);
-  const commuteLogs = useCommuteLogs(me);
   const garage = useMemo(() => [...(motos.data ?? [])].sort((a, b) => Number(b.primary) - Number(a.primary)), [motos.data]);
   const [selId, setSelId] = useState<string | null>(null);
   const moto = garage.find((m) => m.id === selId) ?? garage[0] ?? null;
@@ -73,32 +77,25 @@ export function Garagem() {
   }
 
   return (
-    <div className="page">
-      <NavBar title="Garagem" />
-      <h1 className="large-title">Garagem</h1>
-
-      <CommutePrompt me={me} motos={garage} />
-
-      {garage.length > 0 && (
-        <div className="hscroll moto-picker" role="tablist" aria-label="Suas motos">
-          {garage.map((m) => (
-            <button key={m.id} role="tab" aria-selected={m.id === moto?.id} className="chip tap" onClick={() => setSelId(m.id)}>
-              <span className="dot" style={{ background: m.color ?? 'var(--label3)', width: 9, height: 9 }} />
-              {m.nickname ?? m.model}
+    <div className="page flush">
+      <NavBar
+        over
+        threshold={280}
+        title={moto ? moto.nickname ?? moto.model : 'Garagem'}
+        right={
+          moto && (
+            <button className="circle-btn tap" aria-label={`Editar ${moto.nickname ?? moto.model}`} style={{ marginRight: 4 }} onClick={() => setOpen({ t: 'moto', moto })}>
+              <Icon name="edit" size={17} />
             </button>
-          ))}
-          <button className="chip tap add-chip" onClick={() => setOpen({ t: 'moto', moto: null })} aria-label="Adicionar moto">
-            <Icon name="plus" size={14} />
-            Moto
-          </button>
-        </div>
-      )}
-
+          )
+        }
+      />
       {moto && entries.data && docs.data ? (
-        <MotoView key={moto.id} moto={moto} entries={entries.data} docs={docs.data} commutes={commutes.data ?? []} commuteLogs={commuteLogs.data ?? []} setOpen={setOpen} />
+        <MotoView key={moto.id} moto={moto} garage={garage} onSelect={setSelId} entries={entries.data} docs={docs.data} commutes={commutes.data ?? []} setOpen={setOpen} />
       ) : (
-        <div className="moto-rail-skeleton inset" />
+        <span className="skel moto-skel" role="status" aria-label="Carregando" />
       )}
+      <div className="pad"><ErrorNote error={motos.error ?? entries.error ?? docs.error} /></div>
 
       <LevelRow />
 
@@ -110,14 +107,14 @@ export function Garagem() {
         <ItemSheet moto={moto} status={open.status} onClose={close} onRegister={() => setOpen({ t: 'entry', kind: 'manutencao', items: [open.status.item] })} />
       )}
       {open?.t === 'doc' && <DocSheet moto={moto} doc={open.doc} docs={docs.data ?? []} onClose={close} />}
-      {moto && open?.t === 'commute' && <CommuteSheet moto={moto} commute={open.commute} entries={entries.data ?? []} onClose={close} onHistory={open.commute ? () => setOpen({ t: 'commuteHistory', commute: open.commute! }) : undefined} />}
-      {open?.t === 'commuteHistory' && <CommuteHistorySheet commute={open.commute} onClose={close} />}
       {moto && open?.t === 'odo' && <OdoSheet moto={moto} odometerKm={maintenanceStatus(moto, entries.data ?? []).odometerKm} onClose={close} />}
     </div>
   );
 }
 
-function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { moto: Moto; entries: MotoEntry[]; docs: MotoDoc[]; commutes: Commute[]; commuteLogs: CommuteLog[]; setOpen: (o: Open) => void }) {
+function MotoView({ moto, garage, onSelect, entries, docs, commutes, setOpen }: { moto: Moto; garage: Moto[]; onSelect: (id: string) => void; entries: MotoEntry[]; docs: MotoDoc[]; commutes: Commute[]; setOpen: (o: Open) => void }) {
+  const { me, clubId } = useMe();
+  const [allUrgent, setAllUrgent] = useState(false);
   const [allHistory, setAllHistory] = useState(false);
   const [tab, setTab] = useState<'cuidados' | 'gastos' | 'historico'>('cuidados');
   const care = maintenanceStatus(moto, entries);
@@ -134,79 +131,90 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
   const RANK = { atrasado: 0, perto: 1, ok: 2, 'sem-registro': 3 } as const;
   const careItems = [...care.items].sort((a, b) => RANK[a.state] - RANK[b.state] || (a.health ?? 1) - (b.health ?? 1));
   const urgent = [
-    ...care.items.filter((i) => i.state === 'atrasado' || i.state === 'perto').map((i) => ({ state: i.state, title: i.label })),
-    ...myDocs.filter((d) => d.state !== 'ok').map((d) => ({ state: d.state, title: docLabel(d.doc) }))
-  ];
-  const late = urgent.filter((u) => u.state === 'atrasado').length;
+    ...care.items
+      .filter((i) => i.state === 'atrasado' || i.state === 'perto')
+      .map((i) => ({ key: i.item as string, state: i.state, title: i.label, text: remainingText(i), icon: ITEM_ICON[i.item], open: { t: 'item', status: i } as Open })),
+    ...myDocs
+      .filter((d) => d.state !== 'ok')
+      .map((d) => ({ key: d.doc.id, state: d.state, title: docLabel(d.doc), text: dueText(d.days), icon: 'doc' as IconName, open: { t: 'doc', doc: d.doc } as Open }))
+  ].sort((a, b) => Number(b.state === 'atrasado') - Number(a.state === 'atrasado'));
 
-  const myCommutes = commutes.filter((c) => c.motoId === moto.id);
-  const ids = new Set(myCommutes.map((c) => c.id));
-  const commuteKm = commuteKmInMonth(commuteLogs.filter((l) => ids.has(l.commuteId)));
+  const perDay = dailyKm(moto, entries, commutes);
+  const months = spendByMonth(moto.id, entries);
+  const topMonth = Math.max(...months.map((m) => m.cents), 1);
+  /** Quando o item vence no ritmo em que a moto roda: "11 jan". */
+  const when = (i: MaintStatus) => {
+    const d = daysUntilDue(i, perDay);
+    if (d == null) return null;
+    if (d < 0) return 'Agora';
+    const t = new Date();
+    return shortDate(toYmd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + d)));
+  };
+  const exportCsv = () =>
+    void downloadCsv(
+      `historico-${slug(moto.nickname ?? moto.model)}.csv`,
+      toCsv([
+        ['Data', 'Tipo', 'Descrição', 'Odômetro', 'Litros', 'Valor'],
+        ...history.map((e) => [e.date.split('-').reverse().join('/'), KIND_LABEL[e.kind], entryTitle(e), e.odometerKm, e.liters != null ? litersText(e.liters) : null, e.costCents != null ? csvMoney(e.costCents) : null])
+      ])
+    );
   const style = styleLabel(moto.style);
   const yearTotal = spend.yearCents || 1;
 
   return (
     <div className="enter stack">
-      {/* Moto */}
-      <div className="card inset moto-hero" style={{ ['--moto' as string]: moto.color ?? '#1C1C1E' }}>
-        <span className="moto-top" style={{ height: 150 }}>
-          {moto.photoUrl ? (
-            <Photo url={moto.photoUrl} label={`Foto da ${moto.model}`} position="50% 62%" style={{ position: 'absolute', inset: 0 }} />
-          ) : (
-            <span className="moto-art" aria-hidden="true"><Icon name="garagem" size={80} strokeWidth={1.3} color="rgba(255,255,255,0.9)" /></span>
-          )}
-          <span className="gradient-bottom" style={{ height: 90 }} />
-          <span className="moto-hero-name">
-            <span>{moto.nickname ?? moto.model}</span>
-            <small>{[moto.nickname ? moto.model : null, moto.year, style].filter(Boolean).join(' · ')}</small>
-          </span>
-          <button className="chip white tap moto-edit" onClick={() => setOpen({ t: 'moto', moto })}>
-            <Icon name="edit" size={13} />
-            Editar
-          </button>
-        </span>
-        <span className="moto-hero-body">
-          <button className="odo-btn tap" onClick={() => setOpen({ t: 'odo' })} aria-label="Atualizar odômetro">
-            <span className="odo-k">Odômetro</span>
-            <span className="odo-big">{care.odometerKm != null ? fmt.number(care.odometerKm) : '—'} <small>km</small></span>
-            <span className="kicker" style={{ fontSize: 12 }}>Atualizar</span>
-          </button>
-          <span className="health" style={{ ['--h' as string]: healthColor(care.score) }}>
-            <HealthRing score={care.score} />
-            <span className="stack" style={{ gap: 0 }}>
-              <span className="odo-k">Saúde</span>
-              <span style={{ fontSize: 15, fontWeight: 700 }}>{care.score == null ? 'Sem dados' : care.score >= 70 ? 'Boa' : care.score >= 40 ? 'Atenção' : 'Precisa de cuidado'}</span>
-            </span>
-          </span>
-        </span>
-      </div>
+      <MotoHero moto={moto} garage={garage} onSelect={onSelect} onAdd={() => setOpen({ t: 'moto', moto: null })} onPhoto={() => setOpen({ t: 'moto', moto })} sub={[moto.nickname ? moto.model : null, moto.year, style].filter(Boolean).join(', ')} />
 
-      {/* Ações rápidas */}
-      <div className="quick inset">
-        <QuickBtn icon="fuel" label="Abastecer" color={KIND_COLOR.abastecimento} onClick={() => setOpen({ t: 'entry', kind: 'abastecimento' })} />
-        <QuickBtn icon="wrench" label="Manutenção" color={KIND_COLOR.manutencao} onClick={() => setOpen({ t: 'entry', kind: 'manutencao' })} />
-        <QuickBtn icon="coin" label="Gasto" color={KIND_COLOR.gasto} onClick={() => setOpen({ t: 'entry', kind: 'gasto' })} />
-        <QuickBtn icon="doc" label="Documento" color="#64748B" onClick={() => setOpen({ t: 'doc' })} />
-      </div>
+      <Cluster
+        odometerKm={care.odometerKm}
+        score={care.score}
+        onOdometer={() => setOpen({ t: 'odo' })}
+        readouts={[
+          ['Consumo', fuel.avgKmL != null ? fuel.avgKmL.toFixed(1).replace('.', ',') : '—', 'km/l'],
+          ['Custo', spend.perKmCents != null ? money(Math.round(spend.perKmCents)) : '—', 'por km'],
+          ['Ritmo', perDay != null ? fmt.number(perDay) : '—', 'km por dia']
+        ]}
+      />
 
-      {/* Atenção: um resumo só; os itens ficam no topo das listas abaixo. */}
+      {/* O que fazer agora: cada linha já abre o registro. */}
       {urgent.length > 0 ? (
-        <div className={`attention inset ${late ? 'late' : ''}`} role="status">
-          <Icon name="alert" size={20} strokeWidth={2.2} />
-          <span>
-            <b>{urgent.length === 1 ? '1 coisa pede atenção' : `${urgent.length} coisas pedem atenção`}</b>
-            <br />
-            {listText(urgent.map((u) => u.title))}
-          </span>
-        </div>
+        <section className="card inset alerts" aria-label="Precisa de cuidado">
+          <h2 className="alerts-head" style={{ margin: 0 }}>{urgent.length === 1 ? '1 coisa pede cuidado' : `${urgent.length} coisas pedem cuidado`}</h2>
+          {(allUrgent ? urgent : urgent.slice(0, 3)).map((u) => (
+            <button key={u.key} className="row" onClick={() => setOpen(u.open)}>
+              <span className="icon-tile" style={{ background: STATE_COLOR[u.state] }}><Icon name={u.icon} size={17} strokeWidth={2} /></span>
+              <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+                <span className="row-title" style={{ fontWeight: 600 }}>{u.title}</span>
+                <span className="row-sub">{u.text}</span>
+              </span>
+              <span className="act">Resolver</span>
+              <Chevron />
+            </button>
+          ))}
+          {!allUrgent && urgent.length > 3 && (
+            <button className="row" style={{ minHeight: 48, fontWeight: 600 }} onClick={() => setAllUrgent(true)}>
+              {urgent.length === 4 ? 'Ver mais 1' : `Ver mais ${urgent.length - 3}`}
+            </button>
+          )}
+        </section>
       ) : (
         care.score != null && (
-          <div className="attention inset ok" role="status">
-            <Icon name="check" size={20} strokeWidth={2.4} />
-            <span><b>Tudo em dia</b><br />Nada atrasado nem perto de vencer.</span>
+          <div className="card inset ready" role="status">
+            <Icon name="check" size={22} strokeWidth={2.6} color="var(--go)" />
+            <span><b>Tudo em dia</b>Nada atrasado nem perto de vencer.</span>
           </div>
         )
       )}
+
+      <RideReady me={me} clubId={clubId} items={care.items} />
+
+      {/* Registrar */}
+      <div className="card inset quick">
+        <QuickBtn icon="fuel" label="Abastecer" onClick={() => setOpen({ t: 'entry', kind: 'abastecimento' })} />
+        <QuickBtn icon="wrench" label="Manutenção" onClick={() => setOpen({ t: 'entry', kind: 'manutencao' })} />
+        <QuickBtn icon="coin" label="Gasto" onClick={() => setOpen({ t: 'entry', kind: 'gasto' })} />
+        <QuickBtn icon="doc" label="Documento" onClick={() => setOpen({ t: 'doc' })} />
+      </div>
 
       <div className="inset" style={{ marginTop: 18 }}>
         <Segmented label="Seções da garagem" value={tab} onChange={setTab} options={[['cuidados', 'Cuidados'], ['gastos', 'Gastos'], ['historico', 'Histórico']]} />
@@ -217,12 +225,12 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
       {/* Manutenção */}
       <div className="caption-row">
         <h2 className="caption">Manutenção</h2>
-        {care.score != null && <span className="caption-side">Saúde {care.score}%</span>}
+        {perDay != null && <span className="caption-side">Previsão a {fmt.number(perDay)} km por dia</span>}
       </div>
       <div className="card inset">
         {careItems.map((i) => (
           <button key={i.item} className="row" style={{ minHeight: 60 }} onClick={() => setOpen({ t: 'item', status: i })}>
-            <span className="icon-tile" style={{ background: i.state === 'sem-registro' ? 'var(--fill)' : STATE_COLOR[i.state], color: i.state === 'sem-registro' ? 'var(--label3)' : '#fff' }}>
+            <span className="icon-tile" style={i.state === 'atrasado' || i.state === 'perto' ? { background: STATE_COLOR[i.state] } : undefined}>
               <Icon name={ITEM_ICON[i.item]} size={17} strokeWidth={2} />
             </span>
             <span className="grow stack" style={{ gap: 1, padding: '9px 0', minWidth: 0 }}>
@@ -230,11 +238,14 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
               <span className="row-sub ellipsis">{remainingText(i)}</span>
             </span>
             {i.health != null ? (
-              <span className="care-bar" aria-label={STATE_LABEL[i.state]}>
-                <span style={{ width: `${Math.max(i.health * 100, 4)}%`, background: STATE_COLOR[i.state] }} />
+              <span className="due">
+                {when(i)}
+                <span className="care-bar" aria-label={STATE_LABEL[i.state]}>
+                  <span style={{ width: `${Math.max(i.health * 100, 4)}%`, background: STATE_COLOR[i.state] }} />
+                </span>
               </span>
             ) : (
-              <span className="value" style={{ fontSize: 14 }}>—</span>
+              <span style={{ fontSize: 15, fontWeight: 600 }}>Registrar</span>
             )}
           </button>
         ))}
@@ -245,10 +256,10 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
       <div className="card inset">
         {myDocs.map(({ doc, days, state }) => (
           <button key={doc.id} className="row" style={{ minHeight: 56 }} onClick={() => setOpen({ t: 'doc', doc })}>
-            <span className="icon-tile" style={{ background: state === 'ok' ? '#64748B' : STATE_COLOR[state] }}><Icon name="doc" size={17} strokeWidth={2} /></span>
+            <span className="icon-tile" style={state === 'ok' ? undefined : { background: STATE_COLOR[state] }}><Icon name="doc" size={17} strokeWidth={2} /></span>
             <span className="grow stack" style={{ gap: 1, padding: '8px 0' }}>
               <span className="row-title">{docLabel(doc)}</span>
-              <span className="row-sub" style={state !== 'ok' ? { color: STATE_COLOR[state] } : undefined}>{dueText(days)} · {shortDate(doc.dueDate)}</span>
+              <span className="row-sub" style={state !== 'ok' ? { color: STATE_COLOR[state] } : undefined}>{dueText(days)}, {shortDate(doc.dueDate)}</span>
             </span>
             <Chevron />
           </button>
@@ -259,38 +270,7 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
         </button>
       </div>
 
-      {/* Trajeto fixo */}
-      <div className="caption-row">
-        <h2 className="caption">Trajeto fixo</h2>
-        {commuteKm > 0 && <span className="caption-side">{fmt.number(commuteKm)} km este mês</span>}
-      </div>
-      <div className="card inset">
-        {myCommutes.map((c) => {
-          const est = commuteEstimate(c, entries);
-          return (
-            <button key={c.id} className="row" style={{ minHeight: 60 }} onClick={() => setOpen({ t: 'commute', commute: c })}>
-              <span className="icon-tile" style={{ background: c.active ? '#475569' : 'var(--fill)', color: c.active ? '#fff' : 'var(--label3)' }}>
-                <Icon name="road" size={17} strokeWidth={2} />
-              </span>
-              <span className="grow stack" style={{ gap: 1, padding: '9px 0', minWidth: 0 }}>
-                <span className="row-title ellipsis">{c.name}</span>
-                <span className="row-sub ellipsis">
-                  {c.active
-                    ? [`${fmt.number(c.kmPerDay)} km/dia`, daysText(c.days), est.costPerMonthCents != null ? `~${moneyShort(est.costPerMonthCents)}/mês` : null].filter(Boolean).join(' · ')
-                    : 'Pausado'}
-                </span>
-              </span>
-              <Chevron />
-            </button>
-          );
-        })}
-        <button className="row" style={{ height: 50, color: 'var(--tint)' }} onClick={() => setOpen({ t: 'commute' })}>
-          <Icon name="plus" size={16} />
-          <span className="grow" style={{ fontWeight: 600 }}>{myCommutes.length ? 'Adicionar outro trajeto' : 'Cadastrar trajeto do dia a dia'}</span>
-        </button>
-      </div>
-      <p className="footnote">Os km confirmados vão para o odômetro e contam na manutenção. Não entram no ranking nem no nível do clube.</p>
-
+      <CommuteRow me={me} commutes={commutes.filter((c) => c.motoId === moto.id)} />
       </div>
       )}
 
@@ -311,6 +291,20 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
           <span className="v">{spend.perKmCents != null ? money(Math.round(spend.perKmCents)) : '—'}</span>
         </div>
       </div>
+      {months.some((m) => m.cents > 0) && (
+        <div className="card inset p16 stack gap-12" style={{ marginTop: 12 }}>
+          <span style={{ fontWeight: 600 }}>Últimos 6 meses</span>
+          <div className="month-bars" role="img" aria-label={months.map((m) => `${m.month}: ${moneyShort(m.cents)}`).join(', ')}>
+            {months.map((m, i) => (
+              <span key={m.month} className={i === months.length - 1 ? 'now' : ''}>
+                {m.cents > 0 ? moneyShort(m.cents).replace(/\s/g, '\u00a0') : ''}
+                <i style={{ height: `${(m.cents / topMonth) * 68}%` }} />
+                {fmt.monthName(Number(m.month.slice(5)) - 1).slice(0, 3)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       {spend.yearCents > 0 && (
         <div className="card inset p16 stack gap-10" style={{ marginTop: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -338,14 +332,17 @@ function MotoView({ moto, entries, docs, commutes, commuteLogs, setOpen }: { mot
       {tab === 'historico' && (
       <div key="historico" className="fade stack">
       {/* Histórico */}
-      <h2 className="caption">Histórico</h2>
+      <div className="caption-row">
+        <h2 className="caption">Histórico</h2>
+        {history.length > 0 && <button className="link-btn tap caption-side" style={{ height: 44, margin: '12px 16px 0', color: 'var(--label)' }} onClick={exportCsv}>Baixar planilha</button>}
+      </div>
       {history.length === 0 ? (
         <div className="card inset empty" style={{ padding: 22 }}>Os abastecimentos, manutenções e gastos que você registrar aparecem aqui.</div>
       ) : (
         <div className="card inset">
           {shown.map((e) => (
             <button key={e.id} className="row" style={{ minHeight: 58 }} onClick={() => setOpen({ t: 'entry', kind: e.kind, entry: e })}>
-              <span className="icon-tile" style={{ background: KIND_COLOR[e.kind] }}><Icon name={KIND_ICON[e.kind]} size={17} strokeWidth={2} /></span>
+              <span className="icon-tile"><Icon name={KIND_ICON[e.kind]} size={17} strokeWidth={2} /></span>
               <span className="grow stack" style={{ gap: 1, padding: '8px 0', minWidth: 0 }}>
                 <span className="row-title ellipsis">{entryTitle(e)}</span>
                 <span className="row-sub ellipsis">{[shortDate(e.date), e.odometerKm != null ? `${fmt.number(e.odometerKm)} km` : null, e.kind === 'abastecimento' && e.liters ? `${litersText(e.liters)} L` : null].filter(Boolean).join(' · ')}</span>
@@ -372,27 +369,91 @@ const listText = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice
 const entryTitle = (e: MotoEntry) =>
   e.kind === 'manutencao' ? (e.items.length ? e.items.map(maintLabel).join(', ') : (e.note ?? KIND_LABEL.manutencao)) : e.kind === 'gasto' ? (e.note ?? 'Gasto') : e.fullTank ? 'Tanque cheio' : 'Abastecimento';
 
-const healthColor = (score: number | null) => (score == null ? 'var(--label3)' : score >= 70 ? 'var(--go)' : score >= 40 ? 'var(--maybe)' : 'var(--red)');
-
-function HealthRing({ score }: { score: number | null }) {
-  const size = 40;
-  const r = 16;
-  const c = 2 * Math.PI * r;
+/** Foto de ponta a ponta. Arrastar para o lado troca de moto. */
+function MotoHero({ moto, garage, sub, onSelect, onAdd, onPhoto }: { moto: Moto; garage: Moto[]; sub: string; onSelect: (id: string) => void; onAdd: () => void; onPhoto: () => void }) {
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const move = (dx: number, dy: number) => {
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const next = garage[garage.findIndex((m) => m.id === moto.id) + (dx < 0 ? 1 : -1)];
+    if (next) onSelect(next.id);
+  };
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx={20} cy={20} r={r} fill="none" stroke="var(--fill)" strokeWidth={4.5} />
-      {score != null && (
-        <circle className="ring-fg" cx={20} cy={20} r={r} fill="none" stroke="var(--h)" strokeWidth={4.5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} transform="rotate(-90 20 20)" style={{ ['--c' as string]: c }} />
+    <header
+      className="moto-hero"
+      style={{ ['--moto' as string]: moto.color ?? '#34393C' }}
+      onTouchStart={(e) => (from.current = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY })}
+      onTouchEnd={(e) => {
+        // Arrastar a lista de motos rola a lista, não troca a moto.
+        if (from.current && !(e.target as Element).closest('.moto-picker')) move(e.changedTouches[0]!.clientX - from.current.x, e.changedTouches[0]!.clientY - from.current.y);
+        from.current = null;
+      }}
+    >
+      {moto.photoUrl ? (
+        <Photo url={moto.photoUrl} label={`Foto da ${moto.model}`} position="50% 60%" style={{ position: 'absolute', inset: 0 }} />
+      ) : (
+        <span className="moto-art" aria-hidden="true"><Icon name="garagem" size={84} strokeWidth={1.2} color="rgba(255,255,255,0.85)" /></span>
       )}
-      <text x={20} y={24} textAnchor="middle" fontSize={11} fontWeight={700} fill="currentColor">{score ?? '–'}</text>
-    </svg>
+      <span className="gradient-top" style={{ height: 110 }} />
+      <span className="gradient-bottom" style={{ height: 230, background: 'linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.78))' }} />
+      {!moto.photoUrl && (
+        <button className="btn sm photo-add" onClick={onPhoto}><Icon name="camera" size={16} />Pôr foto</button>
+      )}
+      <div className="moto-hero-in">
+        <h1>{moto.nickname ?? moto.model}</h1>
+        <p>{sub}</p>
+        <div className="moto-picker" role="tablist" aria-label="Suas motos">
+          {garage.length > 1 && garage.map((m) => (
+            <button key={m.id} role="tab" aria-selected={m.id === moto.id} onClick={() => onSelect(m.id)}>{m.nickname ?? m.model}</button>
+          ))}
+          <button onClick={onAdd} aria-label="Adicionar moto"><Icon name="plus" size={15} />Moto</button>
+        </div>
+      </div>
+    </header>
   );
 }
 
-function QuickBtn({ icon, label, color, onClick }: { icon: 'fuel' | 'wrench' | 'coin' | 'doc'; label: string; color: string; onClick: () => void }) {
+/** A moto aguenta o próximo rolê? Cruza os km dele com o que falta para cada cuidado. */
+function RideReady({ me, clubId, items }: { me: string; clubId: string | null; items: MaintStatus[] }) {
+  const rides = useRides(clubId);
+  const now = new Date();
+  const ride = (rides.data ?? []).find((r) => !isFinished(r, now) && !isCancelled(r) && r.rsvps.find((x) => x.userId === me)?.status !== 'nao');
+  if (!ride || !items.some((i) => i.state !== 'sem-registro')) return null;
+  const km = rideDistance(ride);
+  const todo = beforeRide(items, km, Math.ceil((Date.parse(ride.endsAt) - now.getTime()) / 86_400_000));
   return (
-    <button className="quick-btn lift" onClick={onClick}>
-      <span className="quick-ico" style={{ background: color }}><Icon name={icon} size={20} strokeWidth={2} /></span>
+    <Link className="card inset ready" to={`/roles/${ride.id}`}>
+      <Icon name={todo.length ? 'wrench' : 'check'} size={22} strokeWidth={2.2} color={todo.length ? 'var(--maybe)' : 'var(--go)'} />
+      <span className="grow">
+        <b>{todo.length ? `Antes de ${ride.title}` : `Pronta para ${ride.title}`}</b>
+        {todo.length ? `${listText(todo.map((i) => i.label))}: vence antes de completar os ${fmt.number(km)} km.` : `Nada vence nos ${fmt.number(km)} km do rolê.`}
+      </span>
+      <Chevron />
+    </Link>
+  );
+}
+
+function CommuteRow({ me, commutes }: { me: string; commutes: Commute[] }) {
+  const ids = new Set(commutes.map((c) => c.id));
+  const pending = usePendingCommutes(me).filter((p) => ids.has(p.commute.id)).length;
+  return (
+    <>
+      <h2 className="caption">Trajetos com ela</h2>
+      <Link className="card inset row" to={commutes.length ? '/trajetos' : '/trajetos/novo'} style={{ minHeight: 60 }}>
+        <span className="icon-tile"><Icon name="road" size={17} strokeWidth={2} /></span>
+        <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
+          <span className="row-title">{commutes.length ? listText(commutes.map((c) => c.name)) : 'Criar trajeto do dia a dia'}</span>
+          <span className="row-sub">{pending ? `${fmt.plural(pending, 'dia', 'dias')} para confirmar` : 'Confirme o dia e os km vão para o odômetro'}</span>
+        </span>
+        <Chevron />
+      </Link>
+    </>
+  );
+}
+
+function QuickBtn({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick}>
+      <Icon name={icon} size={25} strokeWidth={1.8} />
       {label}
     </button>
   );
@@ -409,57 +470,12 @@ function LevelRow() {
       <Link to="/garagem/conquistas" className="card inset row" style={{ minHeight: 72, width: 'auto' }}>
         <LevelRing level={stats.level.level} progress={stats.level.progress} size={46} />
         <span className="grow stack" style={{ gap: 1 }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>Nível {stats.level.level} · {stats.level.title}</span>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>Nível {stats.level.level}, {stats.level.title}</span>
           <span className="row-sub">{unlocked.length} de {stats.badges.length} medalhas</span>
         </span>
         {fresh.size > 0 && <span className="new-tag static">{fresh.size} {fresh.size === 1 ? 'nova' : 'novas'}</span>}
         <Chevron />
       </Link>
     </>
-  );
-}
-
-/** "Fez o trajeto hoje?": uma pergunta por vez, a mais recente primeiro. */
-function CommutePrompt({ me, motos }: { me: string; motos: Moto[] }) {
-  const pending = usePendingCommutes(me);
-  const answer = useAnswerCommute(me);
-  const [done, setDone] = useState<string | null>(null);
-  const first = pending[0];
-  if (!first) {
-    return done ? (
-      <div className="commute-ask inset done fade" role="status">
-        <Icon name="check" size={18} strokeWidth={2.4} />
-        <span>{done}</span>
-      </div>
-    ) : null;
-  }
-  const { commute: c, date } = first;
-  const moto = motos.find((m) => m.id === c.motoId);
-  const when = commuteDayLabel(date);
-  const reply = (yes: boolean) =>
-    answer.mutate(
-      { commuteId: c.id, date, done: yes },
-      { onSuccess: () => setDone(yes ? `${fmt.number(c.kmPerDay)} km somados no odômetro${moto ? ` da ${moto.nickname ?? moto.model}` : ''}.` : 'Anotado: sem trajeto nesse dia.') }
-    );
-  return (
-    <div key={`${c.id}${date}`} className="commute-ask inset fade" role="group" aria-label="Confirmar trajeto">
-      <span className="commute-ask-head">
-        <span className="icon-tile" style={{ background: '#475569' }}><Icon name="road" size={17} strokeWidth={2} /></span>
-        <span className="grow stack" style={{ gap: 1, minWidth: 0 }}>
-          <b>Fez o trajeto {when}?</b>
-          <span className="row-sub ellipsis">
-            {c.name} · {fmt.number(c.kmPerDay)} km{moto ? ` · ${moto.nickname ?? moto.model}` : ''}
-          </span>
-        </span>
-      </span>
-      <span className="commute-ask-actions">
-        <button className="btn md fill" disabled={answer.isPending} onClick={() => reply(false)}>Não fiz</button>
-        <button className="btn md" disabled={answer.isPending} onClick={() => reply(true)}>
-          <Icon name="check" size={16} />
-          Fiz
-        </button>
-      </span>
-      {pending.length > 1 && <span className="commute-ask-more">Mais {pending.length - 1} {pending.length === 2 ? 'dia' : 'dias'} sem resposta</span>}
-    </div>
   );
 }

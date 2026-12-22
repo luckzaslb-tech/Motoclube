@@ -25,7 +25,7 @@ export function Carteirinha() {
   const url = token.data ? appUrl(`/verificar/${token.data}`) : null;
   const [svg, setSvg] = useState('');
   useEffect(() => {
-    if (url) QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0B0B0C', light: '#FFFFFF' } }).then(setSvg);
+    if (url) QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#16181A', light: '#FFFFFF' } }).then(setSvg);
   }, [url]);
   const color = club.club.badgeColor ?? '#1C1C1E';
   const year = sinceYear(club.joinedAt);
@@ -69,7 +69,7 @@ export function Carteirinha() {
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
             <span className="stack" style={{ gap: 2 }}>
-              <span style={{ fontSize: 12, opacity: 0.75, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Tipo sanguíneo</span>
+              <span style={{ fontSize: 12, opacity: 0.75 }}>Tipo sanguíneo</span>
               <span style={{ fontSize: 26, fontWeight: 800 }}>{card.data?.bloodType ?? '—'}</span>
             </span>
             <div
@@ -104,7 +104,7 @@ export function Verificar() {
   return (
     <div className="stack gap-14" style={{ minHeight: '100dvh', padding: 'calc(var(--top) + 24px) 16px calc(40px + var(--bottom))' }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 17, fontWeight: 700, padding: '0 4px' }}>
-        <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--tint)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--placa)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="roles" size={16} strokeWidth={2.4} />
         </span>
         Rolê · conferir carteirinha

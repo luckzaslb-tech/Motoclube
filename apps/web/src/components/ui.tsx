@@ -1,8 +1,8 @@
 import { fmt } from '@role/core';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useCommuteReminders } from '../lib/notify';
-import { useCareAlerts } from '../lib/queries';
+import { useCareAlerts, usePendingCommutes } from '../lib/queries';
 import { useMe } from '../lib/session';
 import { Icon, type IconName } from './Icon';
 
@@ -18,9 +18,6 @@ export function useScrolled(threshold = 30) {
   return s;
 }
 
-const PALETTE = ['#5E5CE6', '#0A84FF', '#30B0C7', '#34A853', '#B8460E', '#AF52DE', '#8E8E93', '#D93025'];
-const colorFor = (s: string) => PALETTE[[...s].reduce((n, c) => n + c.charCodeAt(0), 0) % PALETTE.length];
-
 export function Avatar({ name, url, size = 36, ring, style }: { name: string; url?: string | null; size?: number; ring?: boolean; style?: CSSProperties }) {
   return (
     <span
@@ -32,7 +29,7 @@ export function Avatar({ name, url, size = 36, ring, style }: { name: string; ur
         height: size,
         fontSize: Math.round(size * 0.38),
         backgroundImage: url ? `url("${url}")` : undefined,
-        backgroundColor: url ? undefined : colorFor(name),
+        backgroundColor: url ? undefined : 'var(--fill)',
         border: ring ? '2px solid var(--card)' : undefined,
         ...style
       }}
@@ -101,14 +98,15 @@ export function BackLink({ to, label }: { to: string; label: string }) {
 const TABS: Array<[string, string, IconName]> = [
   ['/clube', 'Clube', 'clube'],
   ['/roles', 'Rolês', 'roles'],
-  ['/feed', 'Feed', 'feed'],
+  ['/trajetos', 'Trajetos', 'road'],
   ['/garagem', 'Garagem', 'garagem'],
   ['/perfil', 'Perfil', 'perfil']
 ];
 
-/** Sem clube: a aba Clube leva para "Entrar ou criar um clube"; Rolês e Feed esperam o clube. */
+/** Sem clube: a aba Clube leva para "Entrar ou criar um clube"; Rolês espera o clube. */
 const SOLO_TABS: Array<[string, string, IconName]> = [
   ['/inicio', 'Clube', 'clube'],
+  ['/trajetos', 'Trajetos', 'road'],
   ['/garagem', 'Garagem', 'garagem'],
   ['/perfil', 'Perfil', 'perfil']
 ];
@@ -116,23 +114,30 @@ const SOLO_TABS: Array<[string, string, IconName]> = [
 export function TabBar() {
   const { me, club } = useMe();
   const tabs = club ? TABS : SOLO_TABS;
-  const alerts = useCareAlerts(me);
+  const care = useCareAlerts(me);
+  const pending = usePendingCommutes(me).length;
+  const dots: Record<string, number> = { '/garagem': care, '/trajetos': pending };
   useCommuteReminders(me);
+  // O Feed mora dentro do Clube: a aba continua acesa lá.
+  const inFeed = useLocation().pathname === '/feed';
   return (
     <nav className="tabbar" aria-label="Abas">
-      {tabs.map(([to, label, icon]) => (
-        <NavLink key={to} to={to} data-tour={`tab-${to.slice(1)}`} className={({ isActive }) => (isActive ? 'active' : '')}>
+      {tabs.map(([to, label, icon]) => {
+        const n = dots[to] ?? 0;
+        return (
+        <NavLink key={to} to={to} data-tour={`tab-${to.slice(1)}`} className={({ isActive }) => (isActive || (inFeed && to === '/clube') ? 'active' : '')}>
           {({ isActive }) => (
             <>
               <span className="tab-icon">
-                <Icon name={icon} size={26} strokeWidth={isActive ? 2.1 : 1.7} />
-                {to === '/garagem' && alerts > 0 && <span className="tab-dot" aria-label={`${alerts} ${alerts === 1 ? 'aviso' : 'avisos'}`}>{alerts}</span>}
+                <Icon name={icon} size={26} strokeWidth={isActive || (inFeed && to === '/clube') ? 2.1 : 1.7} />
+                {n > 0 && <span className="tab-dot" aria-label={`${n} ${n === 1 ? 'aviso' : 'avisos'}`}>{n}</span>}
               </span>
               {label}
             </>
           )}
         </NavLink>
-      ))}
+        );
+      })}
     </nav>
   );
 }

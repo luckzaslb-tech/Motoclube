@@ -74,7 +74,7 @@ export function ConviteRole() {
                 Rolê entre amigos
               </span>
               <div className="stack" style={{ position: 'absolute', left: 20, right: 20, bottom: 18, color: '#fff', gap: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.03em', opacity: 0.9 }}>{fmt.rideKicker(p.startsAt)}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, opacity: 0.9 }}>{fmt.rideKicker(p.startsAt)}</span>
                 <h1 style={{ fontSize: 28, lineHeight: 1.08, fontWeight: 700, letterSpacing: '-0.02em' }}>{p.title}</h1>
               </div>
             </div>

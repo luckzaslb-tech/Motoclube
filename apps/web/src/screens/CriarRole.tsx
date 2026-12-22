@@ -412,7 +412,7 @@ function RideForm({ ride, friends = false }: { ride?: RideWithRsvps; friends?: b
               setEditing({ key: key(), kind: 'parada', name: '', km: (prev?.km ?? 0) + 50, time: prev?.time ?? '8:00', stayMin: 20, photoUrl: null });
             }}
           >
-            <span style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--tint)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--placa)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="plusSmall" size={12} />
             </span>
             Adicionar parada

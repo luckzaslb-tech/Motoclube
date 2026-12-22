@@ -54,6 +54,20 @@ type RouteMapProps = {
   marker?: { fraction: number; avatar?: string | null };
 };
 
+type LiveStops = Array<Pick<Stop, 'kind' | 'name' | 'km' | 'position'> & { lat: number; lon: number }>;
+
+/** Mapa que já aparece vazio e vai se montando a cada lugar escolhido. */
+export function LiveMap({ stops, center, height = 220, label, hint }: { stops: LiveStops; center: { lat: number; lon: number; zoom: number }; height?: number; label: string; hint?: string }) {
+  return (
+    <div style={{ position: 'relative' }}>
+      <Suspense fallback={<div className="real-map" style={{ height }} />}>
+        <RealMap stops={stops} center={center} height={height} label={label} />
+      </Suspense>
+      {hint && <span className="map-hint">{hint}</span>}
+    </div>
+  );
+}
+
 export function RouteMap(props: RouteMapProps) {
   const located = props.stops.filter((s): s is typeof s & { lat: number; lon: number } => s.lat != null && s.lon != null);
   if (located.length >= 2 && located.length === props.stops.length) {

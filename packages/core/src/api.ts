@@ -1,4 +1,4 @@
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
+import type { BillInput, CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from './schemas';
 import type {
   CardCheck,
   CashEntry,
@@ -6,6 +6,7 @@ import type {
   Checkin,
   Commute,
   CommuteLog,
+  Bill,
   DuesPayment,
   Club,
   ClubRules,
@@ -173,6 +174,19 @@ export interface RoleApi {
   deleteCashEntry(entryId: string): Promise<void>;
   /** Saldo do caixa, que todo membro vê (sem ver quem pagou). */
   cashSummary(clubId: string): Promise<CashSummary>;
+
+  // Rachar a conta (só quem está na conta vê)
+  /** As contas em que a pessoa está; com `rideId`, só as daquele rolê. Da mais nova para a mais antiga. */
+  listBills(rideId?: string): Promise<Bill[]>;
+  /** Quem chama é quem pagou a conta. A parte dela já nasce confirmada. */
+  createBill(input: BillInput): Promise<Bill>;
+  /** Quem deve avisa que pagou, ou desfaz o aviso enquanto não foi confirmado. */
+  informBillPaid(billId: string, paid: boolean): Promise<void>;
+  /** Quem recebe confirma (ou desmarca) a parte de alguém. */
+  setBillPaid(billId: string, userId: string, paid: boolean): Promise<void>;
+  /** Avisa quem ainda não pagou. No máximo uma vez a cada 12 h. Devolve quantas pessoas. */
+  remindBill(billId: string): Promise<number>;
+  deleteBill(billId: string): Promise<void>;
 
   // Família
   familyLink(rideId: string): Promise<string>;

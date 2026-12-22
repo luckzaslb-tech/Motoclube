@@ -1,4 +1,4 @@
-// Formatação em pt-BR no estilo das telas: "SÁB, 20 DE DEZ · 7:00", "Dom, 7 de dez", "12.480".
+// Formatação em pt-BR no estilo das telas: "Sáb, 20 de dez, 7:00", "Dom, 7 de dez", "12.480".
 
 const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MONTH = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -18,13 +18,13 @@ export const dayLabel = (iso: string): string => {
   return `${WEEK[d.getDay()]}, ${d.getDate()} de ${MONTH[d.getMonth()]}`;
 };
 
-/** "SÁB, 20 DE DEZ · 7:00" */
-export const rideKicker = (iso: string): string => `${dayLabel(iso)} · ${time(iso)}`.toUpperCase();
+/** "Sáb, 20 de dez, 7:00" */
+export const rideKicker = (iso: string): string => `${dayLabel(iso)}, ${time(iso)}`;
 
-/** "DEZ" e "20" para o selo de calendário. */
+/** "dez" e "20" para o selo de calendário. */
 export const calendarBadge = (iso: string): { mon: string; day: string } => {
   const d = new Date(iso);
-  return { mon: (MONTH[d.getMonth()] ?? '').toUpperCase(), day: String(d.getDate()) };
+  return { mon: MONTH[d.getMonth()] ?? '', day: String(d.getDate()) };
 };
 
 export const monthName = (month: number): string => MONTH_FULL[month] ?? '';

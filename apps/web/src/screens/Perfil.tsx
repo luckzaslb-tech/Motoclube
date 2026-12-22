@@ -4,11 +4,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ConfirmSheet } from '../components/Sheets';
 import { CreateClubSheet } from './CreateClubSheet';
 import { Icon } from '../components/Icon';
+import { RsvpButton } from '../components/RsvpButton';
 import { NextRideCard } from '../components/NextRideCard';
 import { Avatar, Chevron, NavBar, Photo, Segmented, Switch, useToast } from '../components/ui';
 import { useEffect, useState } from 'react';
 import { api, appUrl, demo } from '../lib/api';
-import { useKmCredits, useMedicalCard, useMemberMap, useMotos, useProfile, useRides, useRsvp } from '../lib/queries';
+import { useKmCredits, useMedicalCard, useMemberMap, useMotos, useProfile, useRides } from '../lib/queries';
 import { disableReminders, enableReminders, notificationState, pushAvailable, remindersOn, useNotifyPrefs, useSaveNotifyPrefs } from '../lib/notify';
 import { shareOrCopy } from '../lib/share';
 import { TEXT_SIZES, useTextSize } from '../lib/textSize';
@@ -57,7 +58,7 @@ function PerfilSolo() {
         <Link to="/garagem" className="card inset lift" style={{ display: 'block' }}>
           {garage[0]?.photoUrl && <Photo url={garage[0].photoUrl} label={`Foto da ${garage[0].model}`} position="50% 62%" style={{ height: 150 }} />}
           <span className="row" style={{ minHeight: 60 }}>
-            <span className="icon-tile" style={{ background: garage[0]?.color ?? 'var(--tint)' }}>
+            <span className="icon-tile">
               <Icon name="garagem" size={20} strokeWidth={2} />
             </span>
             <span className="grow stack" style={{ gap: 1 }}>
@@ -181,7 +182,7 @@ function PerfilClube() {
         <Link to="/garagem" className="card inset lift" style={{ display: 'block' }}>
           {garage[0]?.photoUrl && <Photo url={garage[0].photoUrl} label={`Foto da ${garage[0].model}`} position="50% 62%" style={{ height: 150 }} />}
           <span className="row" style={{ minHeight: 60 }}>
-            <span className="icon-tile" style={{ background: garage[0]?.color ?? 'var(--tint)' }}>
+            <span className="icon-tile">
               <Icon name="garagem" size={20} strokeWidth={2} />
             </span>
             <span className="grow stack" style={{ gap: 1 }}>
@@ -323,9 +324,6 @@ function PerfilClube() {
 }
 
 function NextRide({ ride, me, clubId, onCopied, familyOn }: { ride: NonNullable<ReturnType<typeof useRides>['data']>[number]; me: string; clubId: string; onCopied: () => void; familyOn: boolean }) {
-  const rsvp = useRsvp(ride.id, clubId);
-  const mine = rsvp.isPending ? rsvp.variables : ride.rsvps.find((r) => r.userId === me)?.status;
-  const confirmed = mine === 'vou';
   return (
     <>
       <h2 className="caption">Próximo rolê</h2>
@@ -335,10 +333,7 @@ function NextRide({ ride, me, clubId, onCopied, familyOn }: { ride: NonNullable<
           clubId={clubId}
           footer={
             <>
-              <button key={String(confirmed)} className={`btn ${confirmed ? 'fill tinted pop' : ''}`} onClick={() => rsvp.mutate(confirmed ? 'talvez' : 'vou')}>
-                {confirmed && <Icon name="check" size={18} />}
-                {confirmed ? 'Presença confirmada' : 'Confirmar presença'}
-              </button>
+              <RsvpButton ride={ride} me={me} clubId={clubId} block />
               {familyOn && (
                 <button
                   className="link-btn tap"
@@ -388,6 +383,7 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
   const kinds: Array<[keyof NotifyPrefs, string, string]> = [
     ...(server && club ? [['rides', 'Rolês do clube', 'Rolê novo, remarcado, cancelado e 2 h antes da saída'] as [keyof NotifyPrefs, string, string]] : []),
     ...(server && isDirector ? [['club', 'Pedidos e mensalidade', 'Quem pediu para entrar e quem avisou que pagou'] as [keyof NotifyPrefs, string, string]] : []),
+    ...(server ? [['bills', 'Contas do rolê', 'Sua parte numa conta, quem pagou e lembretes'] as [keyof NotifyPrefs, string, string]] : []),
     ['commute', 'Lembrete do trajeto', 'Pergunta no fim do dia se você rodou']
   ];
   const sep = { boxShadow: 'inset 0 0.5px 0 var(--sep)' };
@@ -396,7 +392,7 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
       <h2 className="caption">Ajustes</h2>
       <div className="card inset">
         <div className="row" style={{ minHeight: 60, gap: 12 }}>
-          <span className="icon-tile" style={{ background: '#636366' }}><Icon name="text" size={18} strokeWidth={2} /></span>
+          <span className="icon-tile"><Icon name="text" size={18} strokeWidth={2} /></span>
           <span className="grow row-title">Tamanho do texto</span>
         </div>
         <div style={{ padding: '0 16px 14px' }}>
@@ -404,7 +400,7 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
         </div>
         {notif !== 'unsupported' && (
           <div className="row" style={{ minHeight: 60, gap: 12, ...sep }}>
-            <span className="icon-tile" style={{ background: '#475569' }}><Icon name="bell" size={17} strokeWidth={2} /></span>
+            <span className="icon-tile"><Icon name="bell" size={17} strokeWidth={2} /></span>
             <label htmlFor="notif" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
               <span className="row-title">Avisos no celular</span>
               <span className="row-sub">
@@ -425,7 +421,7 @@ function Ajustes({ tour = true }: { tour?: boolean }) {
             </div>
           ))}
         {tour && <button className="row" onClick={startTour} style={{ minHeight: 60, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
-          <span className="icon-tile" style={{ background: 'var(--tint)' }}><Icon name="navigate" size={17} strokeWidth={2} /></span>
+          <span className="icon-tile"><Icon name="navigate" size={17} strokeWidth={2} /></span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>
             <span className="row-title">Rever o tour</span>
             <span className="row-sub">Mostra de novo onde fica cada coisa</span>
@@ -456,7 +452,7 @@ function Safety({ me, club }: { me: string; club?: string }) {
         </Link>
         {club && (
           <Link className="row" to="/carteirinha" style={{ minHeight: 60, gap: 12, color: 'inherit', boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
-            <span className="icon-tile" style={{ background: '#1C1C1E' }}><Icon name="qr" size={18} /></span>
+            <span className="icon-tile"><Icon name="qr" size={18} /></span>
             <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
               <span className="row-title">Carteirinha do clube</span>
               <span className="row-sub">Com QR para conferir que você é do {club}</span>

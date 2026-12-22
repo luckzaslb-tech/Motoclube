@@ -37,6 +37,13 @@ export function tourSteps({ clubName, isDirector }: { clubName: string; isDirect
       text: 'Mande o link ou mostre o QR do convite. Quem entra já cai no clube certo.'
     },
     {
+      id: 'feed',
+      route: '/clube',
+      target: 'feed',
+      title: 'Feed',
+      text: 'Fotos e relatos dos rolês, aqui dentro do Clube. Publique as suas e comente as do pessoal.'
+    },
+    {
       id: 'roles',
       route: '/roles',
       target: 'tab-roles',
@@ -51,18 +58,18 @@ export function tourSteps({ clubName, isDirector }: { clubName: string; isDirect
       text: 'Monte o roteiro com as paradas: km e horários saem da estrada sozinhos, e o clube todo fica sabendo.'
     },
     {
-      id: 'feed',
-      route: '/feed',
-      target: 'tab-feed',
-      title: 'Feed',
-      text: 'Fotos e relatos dos rolês. Publique as suas e comente as do pessoal.'
+      id: 'trajetos',
+      route: '/trajetos',
+      target: 'tab-trajetos',
+      title: 'Trajetos',
+      text: 'O caminho do trabalho, da faculdade, da academia. Mostra o mapa, o tempo previsto, os km e o gasto, sem criar rolê. Só você vê.'
     },
     {
       id: 'garagem',
       route: '/garagem',
       target: 'tab-garagem',
       title: 'Garagem',
-      text: 'Suas motos, o diário de abastecimentos e manutenções, documentos e conquistas. A bolinha vermelha avisa o que está vencendo.'
+      text: 'O painel da sua moto: odômetro, saúde, o que vence e quando, gastos e documentos. A bolinha vermelha avisa o que está vencendo.'
     },
     {
       id: 'perfil',

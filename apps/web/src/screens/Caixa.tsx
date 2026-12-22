@@ -204,7 +204,7 @@ export function Caixa() {
                         <Icon name="check" size={16} /> Pago
                       </button>
                     ) : (
-                      <button className="btn pill" style={{ fontSize: 14, background: state === 'informado' ? 'var(--go)' : undefined }} onClick={() => run(() => api.setDuesPaid(clubId, m.userId, month, true))}>
+                      <button className={state === 'informado' ? 'btn pill' : 'link-btn tap'} style={{ fontSize: 15 }} aria-label={`${state === 'informado' ? 'Confirmar' : 'Marcar pago'}: ${m.profile.name}`} onClick={() => run(() => api.setDuesPaid(clubId, m.userId, month, true))}>
                         {state === 'informado' ? 'Confirmar' : 'Marcar pago'}
                       </button>
                     )}
@@ -258,7 +258,7 @@ export function Caixa() {
         {isDirector && (
           <div className="card r16" style={{ marginTop: 24 }}>
             <button className="row" onClick={() => setSheet('config')}>
-              <span className="icon-tile" style={{ background: '#636366' }}>
+              <span className="icon-tile">
                 <Icon name="sliders" size={18} />
               </span>
               <span className="grow stack" style={{ gap: 1, padding: '9px 0', textAlign: 'left' }}>

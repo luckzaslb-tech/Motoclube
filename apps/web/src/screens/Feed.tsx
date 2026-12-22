@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { ActionSheet, ConfirmSheet, TextSheet } from '../components/Sheets';
-import { Avatar, Chevron, ErrorNote, NavBar, Photo, Sheet, Skeleton } from '../components/ui';
+import { Avatar, BackLink, Chevron, ErrorNote, NavBar, Photo, Sheet, Skeleton } from '../components/ui';
 import { api, appUrl } from '../lib/api';
 import { useMemberMap, usePosts, useRides, useRsvp } from '../lib/queries';
 import { shareOrCopy } from '../lib/share';
@@ -30,6 +30,7 @@ export function Feed() {
     <div className="page">
       <NavBar
         title="Feed"
+        left={<BackLink to="/clube" label="Clube" />}
         right={
           <button className="btn pill" style={{ marginRight: 4, padding: '0 14px 0 10px' }} onClick={() => setComposing(true)}>
             <Icon name="plus" size={16} />
@@ -84,8 +85,8 @@ function NextRideStrip({ ride, me, clubId, map }: { ride: RideWithRsvps; me: str
       <Link to={`/roles/${ride.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, color: 'inherit' }}>
         <Photo url={ride.coverUrl} style={{ width: 48, height: 48, borderRadius: 12, flexShrink: 0 }} />
         <span className="stack" style={{ gap: 1, minWidth: 0 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.04em', color: live ? 'var(--red)' : 'var(--tint)' }}>
-            {live ? '● AO VIVO' : 'PRÓXIMO ROLÊ'}
+          <span style={{ fontSize: 13, fontWeight: 600, color: live ? 'var(--red)' : 'var(--label2)' }}>
+            {live ? 'Ao vivo' : 'Próximo rolê'}
           </span>
           <span style={{ fontSize: 16, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ride.title}</span>
           <span className="muted" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</span>

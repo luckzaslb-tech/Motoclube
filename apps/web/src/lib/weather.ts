@@ -1,4 +1,4 @@
-import { FORECAST_DAYS, hourAt, stopMoments, summarizeWeather, type HourWeather, type OpenMeteoHourly, type Ride, type StopMoment } from '@role/core';
+import { commuteForecastDates, commuteWeather, FORECAST_DAYS, hourAt, parseYmd, stopMoments, summarizeWeather, type Commute, type HourWeather, type OpenMeteoHourly, type Ride, type StopMoment } from '@role/core';
 import { useQuery } from '@tanstack/react-query';
 
 export interface RideForecast {
@@ -52,3 +52,40 @@ export const useRideForecast = (ride: (Pick<Ride, 'stops' | 'startsAt' | 'id'> &
     staleTime: 30 * 60_000,
     retry: 1
   });
+
+type CommutePlan = Pick<Commute, 'stops' | 'days' | 'departAt' | 'minutes' | 'roundTrip'>;
+
+/**
+ * Previsão dos próximos dias do trajeto, na saída e na chegada. As coordenadas
+ * vão arredondadas (cerca de 1 km): basta para o tempo e não entrega o
+ * endereço de casa.
+ */
+export const useCommuteForecast = (c: CommutePlan, days: number) => {
+  const now = new Date();
+  const dates = commuteForecastDates(c, now, days);
+  const ends = c.stops.length > 1 ? [c.stops[0]!, c.stops[c.stops.length - 1]!] : c.stops;
+  const lat = ends.map((p) => p.lat.toFixed(2)).join(',');
+  const lon = ends.map((p) => p.lon.toFixed(2)).join(',');
+  const q = useQuery({
+    queryKey: ['commute-forecast', lat, lon, dates[0], dates[dates.length - 1]],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        latitude: lat,
+        longitude: lon,
+        hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m',
+        timezone: 'GMT',
+        start_date: ymdUtc(parseYmd(dates[0]!)),
+        end_date: ymdUtc(new Date(parseYmd(dates[dates.length - 1]!).getTime() + 86_400_000))
+      });
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { signal });
+      if (!r.ok) throw new Error('A previsão do tempo não respondeu.');
+      const j = (await r.json()) as OpenMeteoHourly | OpenMeteoHourly[];
+      return Array.isArray(j) ? j : [j];
+    },
+    enabled: ends.length > 0 && dates.length > 0,
+    staleTime: 30 * 60_000,
+    retry: 1
+  });
+  // Mudar a hora ou "ida e volta" refaz só a conta, sem buscar de novo.
+  return { ...q, list: q.data ? commuteWeather(q.data, c, dates, now) : [] };
+};

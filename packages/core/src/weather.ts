@@ -3,7 +3,8 @@
 // resposta horária e o resumo do dia. A busca fica no app.
 
 import { sortStops } from './rides';
-import type { MotoStyle, Ride, Stop } from './types';
+import { parseYmd, toYmd } from './care';
+import type { Commute, MotoStyle, Ride, Stop } from './types';
 
 /** O Open-Meteo prevê até 16 dias à frente. */
 export const FORECAST_DAYS = 16;
@@ -163,4 +164,87 @@ export const rideCost = (v: { km: number; kmL: number; priceCents: number; other
   const fuelCents = Math.round(liters * v.priceCents);
   const otherCents = Math.max(0, Math.round(v.otherCents ?? 0));
   return { km: v.km, kmL, liters, fuelCents, otherCents, totalCents: fuelCents + otherCents };
+};
+
+// ---------- Tempo no trajeto do dia a dia ----------
+
+type CommuteWhen = Pick<Commute, 'days' | 'departAt' | 'minutes' | 'roundTrip'>;
+
+/** Até que hora do dia vale avisar de chuva. */
+const DAY_END = 22;
+/** Chance de chuva (%) a partir da qual o app manda levar a capa. */
+export const RAIN_ALERT = 40;
+
+export interface CommuteDayWeather {
+  /** YYYY-MM-DD */
+  date: string;
+  /** Na ida: temperatura na saída e a pior chuva entre a saída e a chegada. null se já saiu ou se não tem hora. */
+  going: HourWeather | null;
+  /** O resto do dia, quando a volta acontece: a hora com mais chance de chuva. null em trajeto só de ida. */
+  later: { chance: number; hour: number; code: number; minTemp: number; maxTemp: number } | null;
+}
+
+/** Os próximos dias em que o trajeto acontece. Sem dia fixo, os próximos dias corridos. */
+export const commuteForecastDates = (c: CommuteWhen, now = new Date(), n = 5): string[] => {
+  const out: string[] = [];
+  for (let ahead = 0; ahead < 14 && out.length < n; ahead++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+    if (ahead === 0 && now.getHours() >= DAY_END) continue;
+    if (!c.days.length || c.days.includes(d.getDay())) out.push(toYmd(d));
+  }
+  return out;
+};
+
+/** Tempo de cada dia do trajeto. `places` são as respostas da saída e da chegada, nessa ordem. */
+export const commuteWeather = (places: OpenMeteoHourly[], c: CommuteWhen, dates: string[], now = new Date()): CommuteDayWeather[] => {
+  const from = places[0];
+  const to = places[places.length - 1];
+  if (!from || !to) return [];
+  const out: CommuteDayWeather[] = [];
+  for (const date of dates) {
+    const day = parseYmd(date);
+    const at = (h: number, m = 0) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m);
+    let going: HourWeather | null = null;
+    let laterFrom = at(6);
+    if (c.departAt) {
+      const [h = 0, m = 0] = c.departAt.split(':').map(Number);
+      const leave = at(h, m);
+      const arrive = new Date(leave.getTime() + (c.minutes ?? 0) * 60_000);
+      const a = hourAt(from, leave);
+      const b = hourAt(to, arrive) ?? a;
+      if (a && b && leave.getTime() >= now.getTime() - 30 * 60_000) {
+        const wet = b.rainChance > a.rainChance ? b : a;
+        going = { temp: a.temp, rainChance: wet.rainChance, rainMm: Math.max(a.rainMm, b.rainMm), code: wet.code, wind: Math.max(a.wind, b.wind) };
+      }
+      laterFrom = new Date(arrive.getTime() + 3_600_000);
+    }
+    let later: CommuteDayWeather['later'] = null;
+    if (c.roundTrip || !c.departAt) {
+      for (let h = 0; h <= DAY_END; h++) {
+        const t = at(h);
+        if (t < laterFrom || t.getTime() < now.getTime() - 3_600_000) continue;
+        for (const p of [from, to]) {
+          const w = hourAt(p, t);
+          if (!w) continue;
+          if (!later) later = { chance: w.rainChance, hour: h, code: w.code, minTemp: w.temp, maxTemp: w.temp };
+          else {
+            later.minTemp = Math.min(later.minTemp, w.temp);
+            later.maxTemp = Math.max(later.maxTemp, w.temp);
+            if (w.rainChance > later.chance) Object.assign(later, { chance: w.rainChance, hour: h, code: w.code });
+          }
+        }
+      }
+    }
+    if (going || later) out.push({ date, going, later });
+  }
+  return out;
+};
+
+/** O primeiro dia em que vale levar a capa: na ida ou depois dela. */
+export const commuteRain = (list: CommuteDayWeather[]): { date: string; chance: number; hour: number | null } | null => {
+  for (const d of list) {
+    if (d.going && d.going.rainChance >= RAIN_ALERT) return { date: d.date, chance: d.going.rainChance, hour: null };
+    if (d.later && d.later.chance >= RAIN_ALERT) return { date: d.date, chance: d.later.chance, hour: d.later.hour };
+  }
+  return null;
 };

@@ -14,7 +14,7 @@ export function InviteSheet({ club, onClose }: { club: Club; onClose: () => void
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0B0B0C', light: '#FFFFFF' } }).then(setSvg);
+    QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#16181A', light: '#FFFFFF' } }).then(setSvg);
   }, [url]);
   useEffect(() => {
     if (!copied) return;

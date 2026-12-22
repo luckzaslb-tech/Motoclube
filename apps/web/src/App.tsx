@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { Tour } from './components/Tour';
 import { Loading, TabBar } from './components/ui';
 import { useSession } from './lib/session';
@@ -19,12 +19,17 @@ import { Familia } from './screens/Familia';
 import { Feed } from './screens/Feed';
 import { Garagem } from './screens/Garagem';
 import { Login } from './screens/Login';
+import { Privacidade } from './screens/Privacidade';
 import { Membros } from './screens/Membros';
 import { NovaSenha } from './screens/NovaSenha';
 import { Painel } from './screens/Painel';
 import { Caixa } from './screens/Caixa';
 import { Perfil } from './screens/Perfil';
 import { PerfilEditar } from './screens/PerfilEditar';
+import { Conta } from './screens/Conta';
+import { RacharConta } from './screens/RacharConta';
+import { TrajetoEditar } from './screens/TrajetoEditar';
+import { Trajetos } from './screens/Trajetos';
 import { Roles } from './screens/Roles';
 import { SemClube } from './screens/SemClube';
 
@@ -61,7 +66,7 @@ function Tabs() {
  * O tour passa por abas que ficam em guardas diferentes (clube x conta): fica
  * fora das rotas para não desmontar (e recomeçar do zero) ao trocar de aba.
  */
-const TAB_PATHS = ['/clube', '/roles', '/feed', '/garagem', '/perfil'];
+const TAB_PATHS = ['/clube', '/roles', '/trajetos', '/garagem', '/perfil'];
 
 function ClubTour() {
   const { session, club } = useSession();
@@ -84,14 +89,26 @@ function AccountGuard({ children }: { children?: ReactNode }) {
   return <>{children ?? <Outlet />}</>;
 }
 
+/** Tela nova abre no topo. Ao voltar, o navegador devolve a posição de antes. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, type]);
+  return null;
+}
+
 export function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <div className="app">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/boas-vindas" element={<Entrada />} />
           <Route path="/entrar" element={<Login />} />
+          <Route path="/privacidade" element={<Privacidade />} />
           <Route path="/nova-senha" element={<NovaSenha />} />
           <Route path="/convite" element={<Convite />} />
           <Route path="/convite/:code" element={<Convite />} />
@@ -101,15 +118,20 @@ export function App() {
           <Route element={<AccountGuard />}>
             <Route element={<Tabs />}>
               <Route path="/inicio" element={<SemClube />} />
+              <Route path="/trajetos" element={<Trajetos />} />
               <Route path="/garagem" element={<Garagem />} />
               <Route path="/perfil" element={<Perfil />} />
             </Route>
+            <Route path="/trajetos/novo" element={<TrajetoEditar />} />
+            <Route path="/trajetos/:id" element={<TrajetoEditar />} />
             <Route path="/garagem/conquistas" element={<Conquistas />} />
             <Route path="/perfil/ficha" element={<Ficha />} />
             {/* Rolês entre amigos não têm clube; o rolê de clube confere a vaga dentro da tela. */}
             <Route path="/amigos" element={<Amigos />} />
             <Route path="/amigos/novo" element={<CriarRoleAmigos />} />
             <Route path="/roles/:id" element={<DetalheRole />} />
+            <Route path="/roles/:id/contas/nova" element={<RacharConta />} />
+            <Route path="/roles/:id/contas/:billId" element={<Conta />} />
             <Route path="/roles/:id/editar" element={<EditarRole />} />
           </Route>
           <Route element={<ClubGuard />}>

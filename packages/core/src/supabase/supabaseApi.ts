@@ -1,10 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { JoinResult, PushSubscriptionInput, RideWithRsvps, RoleApi, Session } from '../api';
 import { buildFamilyView } from '../family';
-import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from '../types';
+import { DEFAULT_NOTIFY_PREFS, type Bill, type NotifyPrefs } from '../types';
 import { rideWindow, routeLabel } from '../rides';
-import { cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
-import type { CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
+import { billInput, cashEntryInput, commuteInput, docInput, duesSettingsInput, entryInput, inviteCode, medicalCardInput, monthInput, motoInput, postInput, profileInput, rideInput } from '../schemas';
+import type { BillInput, CashEntryInput, CommuteInput, DocInput, DuesSettingsInput, EntryInput, MedicalCardInput, MotoInput, PostInput, ProfileInput, RideInput } from '../schemas';
 import type {
   CardCheck,
   FriendRidePreview,
@@ -83,7 +83,11 @@ const toCommute = (r: Row): Commute => ({
   days: r.days ?? [],
   remindAt: String(r.remind_at).slice(0, 5),
   active: r.active,
-  startsOn: r.starts_on
+  startsOn: r.starts_on,
+  stops: r.stops ?? [],
+  roundTrip: r.round_trip ?? true,
+  departAt: r.depart_at ? String(r.depart_at).slice(0, 5) : null,
+  minutes: r.minutes ?? null
 });
 const toCommuteLog = (r: Row): CommuteLog => ({
   id: r.id,
@@ -107,6 +111,17 @@ const toClub = (r: Row): Club => ({
   planName: r.plan_name,
   planRenewsAt: r.plan_renews_at,
   dues: { amountCents: r.dues_cents ?? null, dueDay: r.dues_day ?? 10, pixKey: r.pix_key ?? null, since: r.dues_since ?? null }
+});
+const toBill = (r: Row): Bill => ({
+  id: r.id,
+  rideId: r.ride_id,
+  title: r.title,
+  payerId: r.payer_id,
+  pixKey: r.pix_key,
+  totalCents: r.total_cents,
+  createdAt: r.created_at,
+  remindedAt: r.reminded_at,
+  shares: ((r.bill_shares ?? []) as Row[]).map((s) => ({ userId: s.user_id, people: s.people, amountCents: s.amount_cents, status: s.status }))
 });
 const toDues = (r: Row): DuesPayment => ({
   clubId: r.club_id,
@@ -362,7 +377,7 @@ export class SupabaseApi implements RoleApi {
   // Trajetos fixos: privados e fora de qualquer ranking (não geram km_credits).
   async listCommutes() {
     const userId = await this.uid();
-    return must(await this.client.from('commutes').select('*').eq('user_id', userId).order('created_at')).map(toCommute);
+    return must(await this.client.from('commutes').select('*').eq('user_id', userId).order('created_at', { ascending: false })).map(toCommute);
   }
   async saveCommute(input: CommuteInput) {
     const v = commuteInput.parse(input);
@@ -375,6 +390,10 @@ export class SupabaseApi implements RoleApi {
       days: [...new Set(v.days)].sort(),
       remind_at: v.remindAt,
       active: v.active,
+      stops: v.stops,
+      round_trip: v.roundTrip,
+      depart_at: v.departAt,
+      minutes: v.minutes,
       // O lembrete por push sai na hora local de quem cadastrou.
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
     };
@@ -402,15 +421,15 @@ export class SupabaseApi implements RoleApi {
   }
   async getNotifyPrefs(): Promise<NotifyPrefs> {
     const userId = await this.uid();
-    const r = must(await this.client.from('notify_prefs').select('rides, club, commute').eq('user_id', userId).maybeSingle());
-    return r ? { rides: r.rides, club: r.club, commute: r.commute } : { ...DEFAULT_NOTIFY_PREFS };
+    const r = must(await this.client.from('notify_prefs').select('rides, club, commute, bills').eq('user_id', userId).maybeSingle());
+    return r ? { rides: r.rides, club: r.club, commute: r.commute, bills: r.bills } : { ...DEFAULT_NOTIFY_PREFS };
   }
   async saveNotifyPrefs(prefs: NotifyPrefs) {
     const userId = await this.uid();
     must(
       await this.client
         .from('notify_prefs')
-        .upsert({ user_id: userId, rides: prefs.rides, club: prefs.club, commute: prefs.commute, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+        .upsert({ user_id: userId, rides: prefs.rides, club: prefs.club, commute: prefs.commute, bills: prefs.bills, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
     );
   }
 
@@ -714,6 +733,30 @@ export class SupabaseApi implements RoleApi {
   async listFriendRides() {
     return must(await this.client.from('rides').select(RIDE_SELECT).is('club_id', null).order('starts_at')).map(toRide);
   }
+  // As políticas do banco já devolvem só as contas em que a pessoa está.
+  async listBills(rideId?: string): Promise<Bill[]> {
+    let q = this.client.from('bills').select('*, bill_shares(user_id, people, amount_cents, status)');
+    if (rideId) q = q.eq('ride_id', rideId);
+    return ((must(await q.order('created_at', { ascending: false }).limit(200)) ?? []) as Row[]).map(toBill);
+  }
+  async createBill(input: BillInput): Promise<Bill> {
+    const v = billInput.parse(input);
+    const id = must(await this.client.rpc('create_bill', { p: v })) as string;
+    return toBill(must(await this.client.from('bills').select('*, bill_shares(user_id, people, amount_cents, status)').eq('id', id).single()));
+  }
+  async informBillPaid(billId: string, paid: boolean) {
+    must(await this.client.rpc('inform_bill', { p_bill: billId, p_paid: paid }));
+  }
+  async setBillPaid(billId: string, userId: string, paid: boolean) {
+    must(await this.client.rpc('set_bill_paid', { p_bill: billId, p_user: userId, p_paid: paid }));
+  }
+  async remindBill(billId: string) {
+    return must(await this.client.rpc('remind_bill', { p_bill: billId })) as number;
+  }
+  async deleteBill(billId: string) {
+    must(await this.client.from('bills').delete().eq('id', billId));
+  }
+
   async listRidePeople(rideId: string): Promise<Profile[]> {
     return ((must(await this.client.rpc('ride_people', { p_ride: rideId })) ?? []) as Row[]).map(toProfile);
   }

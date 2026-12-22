@@ -15,7 +15,7 @@ export function Familia() {
     <div className="stack gap-14" style={{ minHeight: '100dvh', padding: 'calc(var(--top) + 24px) 16px calc(40px + var(--bottom))' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>
-          <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--tint)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ width: 26, height: 26, borderRadius: 8, background: 'var(--placa)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="roles" size={16} strokeWidth={2.4} />
           </span>
           Rolê

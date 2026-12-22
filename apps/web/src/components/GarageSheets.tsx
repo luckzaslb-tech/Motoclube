@@ -1,9 +1,5 @@
 import {
   WEEKDAY_INITIALS,
-  WEEKDAY_NAMES,
-  commuteEstimate,
-  daysText,
-  moneyShort,
   toYmd,
   type Commute,
   DOC_KINDS,
@@ -25,7 +21,6 @@ import {
 import { useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { ITEM_ICON, KIND_LABEL, STATE_COLOR, STATE_LABEL, remainingText, shortDate, today } from '../lib/garage';
-import { enableReminders, notificationState } from '../lib/notify';
 import { useAnswerCommute, useCommuteLogs, useRefreshGarage } from '../lib/queries';
 import { scanDocPhoto } from '../lib/scanDoc';
 import { useMe } from '../lib/session';
@@ -380,103 +375,6 @@ export function OdoSheet({ moto, odometerKm, onClose }: { moto: Moto; odometerKm
 }
 
 /** Trajeto fixo: o caminho de todo dia. Fica fora de ranking; só soma no odômetro quando confirmado. */
-export function CommuteSheet({ moto, commute, entries, onClose, onHistory }: { moto: Moto; commute?: Commute | null; entries: MotoEntry[]; onClose: () => void; onHistory?: () => void }) {
-  const { busy, error, run } = useAction(onClose);
-  const [name, setName] = useState(commute?.name ?? 'Casa → Trabalho');
-  // Na folha a pessoa pensa em "só a ida"; guardamos o dia inteiro.
-  const [roundTrip, setRoundTrip] = useState(commute ? commute.kmPerDay % 2 === 0 : true);
-  const [km, setKm] = useState(commute ? String(roundTrip ? commute.kmPerDay / 2 : commute.kmPerDay) : '');
-  const [days, setDays] = useState<number[]>(commute?.days ?? [1, 2, 3, 4, 5]);
-  const [remindAt, setRemindAt] = useState(commute?.remindAt ?? '18:30');
-  const [active, setActive] = useState(commute?.active ?? true);
-  const [notif, setNotif] = useState(() => notificationState());
-  const kmPerDay = km ? Number(km) * (roundTrip ? 2 : 1) : 0;
-  const est = commuteEstimate({ motoId: moto.id, kmPerDay, days }, entries);
-  const toggleDay = (d: number) => setDays((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d]));
-  const save = () =>
-    run(async () => {
-      await api.saveCommute({ id: commute?.id ?? null, motoId: moto.id, name, kmPerDay, days, remindAt, active });
-      if (notif === 'default' || notif === 'granted') await enableReminders();
-    });
-
-  return (
-    <Sheet title={commute ? 'Editar trajeto' : 'Trajeto fixo'} onClose={onClose}>
-      <p className="footnote" style={{ margin: '-4px 16px 0' }}>
-        O caminho que você faz sempre, como ir ao trabalho. No fim do dia o app pergunta se você rodou e soma os km no odômetro da {moto.nickname ?? moto.model}.
-      </p>
-      {commute && onHistory && (
-        <div className="card r16">
-          <button className="row" style={{ height: 52 }} onClick={onHistory}>
-            <Icon name="calendar" size={18} />
-            <span className="grow row-title">Ver dias do trajeto</span>
-            <Icon name="chevron" size={16} />
-          </button>
-        </div>
-      )}
-      <div className="card r16">
-        <Field label="Nome">
-          <input className="inline-input grow" style={inputStyle} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label={roundTrip ? 'Km da ida' : 'Km no dia'} unit="km">
-          <input className="inline-input grow" style={inputStyle} inputMode="numeric" value={km} placeholder="50" autoFocus={!commute} onChange={(e) => setKm(digits(e.target.value, 4))} />
-        </Field>
-        <div className="row" style={{ minHeight: 56 }}>
-          <label htmlFor="round-trip" className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
-            <span className="row-title">Ida e volta</span>
-            <span className="row-sub">{kmPerDay ? `${fmt.number(kmPerDay)} km por dia` : 'Conta a volta também'}</span>
-          </label>
-          <Switch id="round-trip" checked={roundTrip} onChange={setRoundTrip} />
-        </div>
-      </div>
-
-      <div className="stack" style={{ gap: 8 }}>
-        <span className="caption" style={{ padding: '0 16px', margin: 0 }}>Dias · {days.length ? daysText(days) : 'nenhum'}</span>
-        <div className="weekdays" role="group" aria-label="Dias da semana">
-          {WEEKDAY_INITIALS.map((l, d) => (
-            <button key={d} type="button" className="tap" aria-pressed={days.includes(d)} aria-label={WEEKDAY_NAMES[d]} onClick={() => toggleDay(d)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="card r16">
-        <Field label="Perguntar às">
-          <input className="inline-input grow" style={inputStyle} type="time" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} />
-        </Field>
-        {commute && (
-          <div className="row" style={{ minHeight: 52 }}>
-            <label htmlFor="commute-on" className="grow row-title">Trajeto ativo</label>
-            <Switch id="commute-on" checked={active} onChange={setActive} />
-          </div>
-        )}
-      </div>
-
-      {kmPerDay > 0 && days.length > 0 && (
-        <div className="commute-est">
-          <span>
-            <b>{fmt.number(est.kmPerMonth)} km</b>
-            <small>por mês</small>
-          </span>
-          <span>
-            <b>{est.costPerMonthCents != null ? moneyShort(est.costPerMonthCents) : '—'}</b>
-            <small>{est.costPerDayCents != null ? `${money(est.costPerDayCents)} por dia` : 'registre abastecimentos'}</small>
-          </span>
-        </div>
-      )}
-      <p className="footnote" style={{ margin: '-4px 16px 0' }}>
-        Estimativa com o consumo e o último preço do litro da moto. Não entra no ranking nem no nível do clube.
-        {notif === 'denied' && ' As notificações estão bloqueadas neste aparelho; a pergunta aparece na Garagem.'}
-      </p>
-      <ErrorNote error={error} />
-      <button className="btn block lg" disabled={busy || !name.trim() || kmPerDay < 1 || days.length === 0} onClick={() => save().then(() => setNotif(notificationState()))}>
-        {busy ? 'Salvando…' : 'Salvar trajeto'}
-      </button>
-      {commute && <DeleteRow label="Apagar trajeto" busy={busy} onConfirm={() => run(() => api.deleteCommute(commute.id))} />}
-    </Sheet>
-  );
-}
-
 /**
  * Histórico do trajeto: as últimas semanas num calendário. Tocar num dia
  * passado do trajeto alterna entre "fiz" e "não fiz" (e acerta o odômetro).

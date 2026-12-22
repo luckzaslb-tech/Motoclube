@@ -205,6 +205,24 @@ export const careAlerts = (motos: Moto[], entries: MotoEntry[], docs: MotoDoc[],
   return n;
 };
 
+/** Em quantos dias o item vence, juntando o prazo e o ritmo de uso. Negativo = já passou. */
+export const daysUntilDue = (s: Pick<MaintStatus, 'remainingKm' | 'remainingDays'>, kmPerDay: number | null): number | null => {
+  const byKm = s.remainingKm == null ? null : s.remainingKm < 0 ? -1 : kmPerDay ? Math.floor(s.remainingKm / kmPerDay) : null;
+  const both = [byKm, s.remainingDays].filter((x): x is number => x != null);
+  return both.length ? Math.min(...both) : null;
+};
+
+/** O que já está vencido, ou venceria no meio de um rolê de `km` que termina daqui a `days` dias. */
+export const beforeRide = (items: MaintStatus[], km: number, days: number): MaintStatus[] =>
+  items.filter((i) => i.state !== 'sem-registro' && ((i.remainingKm != null && i.remainingKm < km) || (i.remainingDays != null && i.remainingDays < days)));
+
+/** Gasto de cada um dos últimos `n` meses, do mais antigo para o atual. */
+export const spendByMonth = (motoId: string, entries: MotoEntry[], n = 6, now = new Date()): Array<{ month: string; cents: number }> =>
+  Array.from({ length: n }, (_, i) => {
+    const month = toYmd(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1)).slice(0, 7);
+    return { month, cents: entries.filter((e) => e.motoId === motoId && e.date.startsWith(month)).reduce((s, e) => s + (e.costCents ?? 0), 0) };
+  });
+
 /** R$ 1.234,56 */
 export const money = (cents: number): string =>
   (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });

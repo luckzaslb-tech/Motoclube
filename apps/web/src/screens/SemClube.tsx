@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { PendingBills } from '../components/Bills';
 import { Icon, type IconName } from '../components/Icon';
 import { Chevron, NavBar } from '../components/ui';
 import { useMotos, useProfile } from '../lib/queries';
@@ -39,16 +40,20 @@ export function SemClube() {
           </div>
         )}
 
+        <div className="pad" style={{ marginBottom: 12 }}>
+          <PendingBills me={me} />
+        </div>
         <div className="card inset">
-          <Option to="/garagem" icon="garagem" color="var(--go)" title={hasMoto ? 'Sua garagem' : 'Cadastrar sua moto'} text="O app avisa troca de óleo, corrente, revisão e o vencimento do IPVA." />
-          <Option to="/amigos" icon="addPerson" color="var(--maybe)" title="Rolê com os amigos" text="Monte o roteiro e chame a turma por link. Não precisa de clube." />
+          <Option to="/garagem" icon="garagem" title={hasMoto ? 'Sua garagem' : 'Cadastrar sua moto'} text="O app avisa troca de óleo, corrente, revisão e o vencimento do IPVA." />
+          <Option to="/trajetos" icon="road" title="Seus trajetos" text="O caminho do dia a dia com km e gasto calculados pela estrada." />
+          <Option to="/amigos" icon="addPerson" title="Rolê com os amigos" text="Monte o roteiro e chame a turma por link. Não precisa de clube." />
         </div>
 
         <h2 className="caption">Andar com um clube</h2>
         <div className="card inset">
-          <Option to="/convite" icon="qr" color="var(--tint)" title="Entrar num clube" text="Recebeu um link, um QR ou um código? Entre por aqui." />
+          <Option to="/convite" icon="qr" title="Entrar num clube" text="Recebeu um link, um QR ou um código? Entre por aqui." />
           <button className="row" onClick={() => setCreating(true)} style={{ minHeight: 68, gap: 12, boxShadow: 'inset 0 0.5px 0 var(--sep)' }}>
-            <span className="icon-tile" style={{ background: '#636366' }}><Icon name="flag" size={18} strokeWidth={2} /></span>
+            <span className="icon-tile"><Icon name="flag" size={18} strokeWidth={2} /></span>
             <span className="grow stack" style={{ gap: 2, padding: '10px 0', textAlign: 'left' }}>
               <span className="row-title">Criar o clube do seu grupo</span>
               <span className="row-sub">Você vira presidente e convida o pessoal.</span>
@@ -71,10 +76,10 @@ export function SemClube() {
   );
 }
 
-function Option({ to, icon, color, title, text }: { to: string; icon: IconName; color: string; title: string; text: string }) {
+function Option({ to, icon, title, text }: { to: string; icon: IconName; title: string; text: string }) {
   return (
     <Link className="row" to={to} style={{ minHeight: 68, gap: 12 }}>
-      <span className="icon-tile" style={{ background: color }}><Icon name={icon} size={18} strokeWidth={2} /></span>
+      <span className="icon-tile"><Icon name={icon} size={18} strokeWidth={2} /></span>
       <span className="grow stack" style={{ gap: 2, padding: '10px 0' }}>
         <span className="row-title">{title}</span>
         <span className="row-sub">{text}</span>

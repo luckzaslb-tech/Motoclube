@@ -113,7 +113,7 @@ async function show(title: string, body: string, tag: string, onClick: () => voi
     };
   } catch {
     const reg = await navigator.serviceWorker?.getRegistration();
-    await reg?.showNotification(title, { body, tag, icon: '/icon-192.png', data: { url: '/garagem' } });
+    await reg?.showNotification(title, { body, tag, icon: '/icon-192.png', data: { url: '/trajetos' } });
   }
 }
 
@@ -126,7 +126,7 @@ const msUntil = (hhmm: string, now: Date) => {
 
 /**
  * Lembrete do trajeto fixo na hora marcada, enquanto o app está aberto ou em
- * segundo plano. Com o app fechado, a pergunta espera na Garagem (e na bolinha
+ * segundo plano. Com o app fechado, a pergunta espera em Trajetos (e na bolinha
  * da aba). Notificação com o app fechado pede push do servidor.
  */
 export function useCommuteReminders(me: string) {
@@ -152,7 +152,7 @@ export function useCommuteReminders(me: string) {
           // Pode ter sido respondido enquanto esperava.
           if (!pendingCommutes([c], answered, new Date()).some((p) => p.date === today)) return;
           localStorage.setItem(FIRED(today, c.id), '1');
-          void show('Fez o trajeto hoje?', `${c.name} · ${c.kmPerDay} km. Toque para confirmar.`, `trajeto-${c.id}`, () => navigate('/garagem'));
+          void show('Fez o trajeto hoje?', `${c.name} · ${c.kmPerDay} km. Toque para confirmar.`, `trajeto-${c.id}`, () => navigate('/trajetos'));
         }, wait);
       });
     return () => timers.forEach((t) => t && clearTimeout(t));

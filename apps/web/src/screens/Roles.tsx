@@ -1,9 +1,10 @@
-import { attended, destination, fmt, isCancelled, isFinished, midStops, origin, rideDistance, shortPlace, type RideWithRsvps, type RsvpStatus } from '@role/core';
+import { attended, destination, fmt, isCancelled, isFinished, midStops, origin, rideDistance, shortPlace, type RideWithRsvps } from '@role/core';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { RsvpButton } from '../components/RsvpButton';
 import { Faces, NavBar, Photo, Segmented, Skeleton } from '../components/ui';
-import { useMemberMap, usePosts, useRides, useRsvp } from '../lib/queries';
+import { useMemberMap, usePosts, useRides } from '../lib/queries';
 import { useClub } from '../lib/session';
 
 const going = (r: RideWithRsvps) => r.rsvps.filter((x) => x.status === 'vou');
@@ -55,7 +56,7 @@ export function Roles() {
       {tab === 'next' && rides.isSuccess && <Upcoming rides={agenda} me={me} clubId={clubId} />}
       {tab === 'next' && rides.isSuccess && (
         <Link className="card inset row lift" to="/amigos" style={{ marginTop: 16, minHeight: 60, color: 'inherit' }}>
-          <span className="icon-tile" style={{ background: 'var(--maybe)' }}>
+          <span className="icon-tile">
             <Icon name="addPerson" size={18} />
           </span>
           <span className="grow stack" style={{ gap: 1, padding: '9px 0' }}>
@@ -109,9 +110,7 @@ function Upcoming({ rides, me, clubId }: { rides: RideWithRsvps[]; me: string; c
 
 function HeroRide({ ride, me, clubId }: { ride: RideWithRsvps; me: string; clubId: string }) {
   const { map } = useMemberMap(clubId);
-  const rsvp = useRsvp(ride.id, clubId);
-  const mine: RsvpStatus | undefined = rsvp.isPending ? rsvp.variables : statusOf(ride, me);
-  const confirmed = mine === 'vou';
+  const confirmed = statusOf(ride, me) === 'vou';
   const people = going(ride).filter((r) => r.userId !== me);
   const count = people.length + (confirmed ? 1 : 0);
   const stops = midStops(ride).length;
@@ -142,16 +141,7 @@ function HeroRide({ ride, me, clubId }: { ride: RideWithRsvps; me: string; clubI
             <Faces size={28} people={people.slice(0, 4).map((r) => ({ name: map.get(r.userId)?.profile.name ?? '?', url: map.get(r.userId)?.profile.avatarUrl ?? null }))} />
             <span className="muted" style={{ fontSize: 14 }}>{count} {count === 1 ? 'vai' : 'vão'}</span>
           </span>
-          <button
-            key={String(confirmed)}
-            className={`btn md ${confirmed ? 'going pop' : ''}`}
-            style={{ padding: '0 18px' }}
-            aria-pressed={confirmed}
-            onClick={() => rsvp.mutate(confirmed ? 'talvez' : 'vou')}
-          >
-            {confirmed && <Icon name="check" size={17} />}
-            {confirmed ? 'Você vai' : 'Vou'}
-          </button>
+          <RsvpButton ride={ride} me={me} clubId={clubId} />
         </div>
       </div>
     </div>

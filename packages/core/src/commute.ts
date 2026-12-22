@@ -3,7 +3,7 @@
 // pessoa confirma que rodou.
 
 import { fuelStats, parseYmd, toYmd } from './care';
-import type { Commute, CommuteLog, MotoEntry } from './types';
+import type { Commute, CommuteLog, Moto, MotoEntry, Stop } from './types';
 
 const WD_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 export const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
@@ -13,6 +13,7 @@ export const WEEKDAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta'
 export const daysText = (days: number[]): string => {
   const s = [...new Set(days)].sort((a, b) => a - b);
   const key = s.join('');
+  if (!key) return 'Sem dia fixo';
   if (key === '0123456') return 'Todo dia';
   if (key === '12345') return 'Seg a sex';
   if (key === '123456') return 'Seg a sáb';
@@ -112,4 +113,68 @@ export const commuteDayLabel = (ymd: string, now = new Date()): string => {
   if (ymd === toYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'ontem';
   const d = parseYmd(ymd);
   return `${WD_SHORT[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+/** Os lugares do trajeto no formato de parada, para reaproveitar mapa e links de navegação. */
+export const commuteStops = (c: Pick<Commute, 'stops'>, legKm: number[] = []): Stop[] => {
+  let km = 0;
+  return c.stops.map((p, i) => {
+    km += i ? (legKm[i - 1] ?? 0) : 0;
+    return {
+      id: `p${i}`,
+      kind: i === 0 ? 'saida' : i === c.stops.length - 1 ? 'chegada' : 'parada',
+      position: i,
+      name: p.name,
+      km: Math.round(km),
+      time: '',
+      stayMin: null,
+      photoUrl: null,
+      lat: p.lat,
+      lon: p.lon
+    };
+  });
+};
+
+/**
+ * O trajeto em destaque: o primeiro ativo da lista, que vem do mais novo para o
+ * mais antigo, com o próximo dia dele ainda sem resposta.
+ */
+export const nextCommute = (commutes: Commute[], logs: CommuteLog[], now = new Date()): { commute: Commute; date: string } | null => {
+  const c = commutes.find((x) => x.active);
+  if (!c) return null;
+  const answered = new Set(logs.filter((l) => l.commuteId === c.id).map((l) => l.date));
+  for (let ahead = 0; ahead < 8; ahead++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+    const date = toYmd(d);
+    if (c.days.includes(d.getDay()) && !answered.has(date)) return { commute: c, date };
+  }
+  return { commute: c, date: toYmd(now) };
+};
+
+/** Km de trajeto em cada um dos 7 dias da semana atual (domingo a sábado). */
+export const commuteWeek = (logs: CommuteLog[], now = new Date()): Array<{ date: string; km: number }> =>
+  Array.from({ length: 7 }, (_, i) => {
+    const date = toYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + i));
+    return { date, km: logs.filter((l) => l.done && l.date === date).reduce((s, l) => s + l.km, 0) };
+  });
+
+/**
+ * Quantos km por dia a moto roda, pelo odômetro dos registros dos últimos 90
+ * dias. Sem registros que bastem (dois, com pelo menos 7 dias entre eles), usa
+ * os trajetos com dia fixo.
+ */
+export const dailyKm = (moto: Moto, entries: MotoEntry[], commutes: Commute[], now = new Date()): number | null => {
+  const from = toYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90));
+  const pts = entries
+    .filter((e) => e.motoId === moto.id && e.odometerKm != null && e.date >= from)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  if (a && b) {
+    const days = Math.round((parseYmd(b.date).getTime() - parseYmd(a.date).getTime()) / 86_400_000);
+    const km = (b.odometerKm ?? 0) - (a.odometerKm ?? 0);
+    if (days >= 7 && km > 0) return km / days;
+  }
+  const week = commutes.filter((c) => c.active && c.motoId === moto.id).reduce((s, c) => s + c.kmPerDay * c.days.length, 0);
+  return week ? week / 7 : null;
 };

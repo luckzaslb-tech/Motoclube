@@ -3,7 +3,7 @@
 
 import { addMinutes } from '../rides';
 import { addMonths, monthKey } from '../finance';
-import type { CashEntry, Checkin, Club, Comment, Commute, CommuteLog, DuesPayment, FamilyLink, MedicalCard, Membership, Moto, MotoDoc, MotoEntry, Post, Profile, Ride, RsvpRow, Stop } from '../types';
+import type { Bill, BillShare, CashEntry, Checkin, Club, Comment, Commute, CommuteLog, DuesPayment, FamilyLink, MedicalCard, Membership, Moto, MotoDoc, MotoEntry, Post, Profile, Ride, RsvpRow, Stop } from '../types';
 
 export interface DemoDb {
   version: number;
@@ -24,11 +24,12 @@ export interface DemoDb {
   commutes: Commute[];
   commuteLogs: CommuteLog[];
   medicalCards: MedicalCard[];
+  bills: Bill[];
   /** Código do QR da carteirinha de cada membro em cada clube. */
   cardTokens: Array<{ token: string; clubId: string; userId: string }>;
 }
 
-export const DEMO_VERSION = 9;
+export const DEMO_VERSION = 11;
 
 const photo = (base: string, name: string) => `${base}demo/${name}.jpg`;
 
@@ -432,6 +433,7 @@ export const buildSeed = (assetBase = '/', now = new Date()): DemoDb => {
     familyLinks: [],
     medicalCards: medicalSeed(now),
     cardTokens: [],
+    bills: billSeed(now),
     ...duesSeed(clubId, memberIds, now),
     ...careSeed(now)
   };
@@ -523,7 +525,10 @@ const careSeed = (now: Date): Pick<DemoDb, 'entries' | 'docs' | 'commutes' | 'co
   ];
   // Trajeto do trabalho na CG: respondido nas últimas semanas, ontem ficou sem resposta.
   const commutes: Commute[] = [
-    { id: 'cm1', userId: 'rafael', motoId: titan, name: 'Casa → Trabalho', kmPerDay: 46, days: [1, 2, 3, 4, 5], remindAt: '18:30', active: true, startsOn: ymd(30) }
+    { id: 'cm1', userId: 'rafael', motoId: titan, name: 'Casa → Trabalho', kmPerDay: 46, days: [1, 2, 3, 4, 5], remindAt: '18:30', active: true, startsOn: ymd(30), roundTrip: true, departAt: '07:20', minutes: 34,
+      stops: [{ name: 'Casa', lat: -22.5112, lon: -43.1779 }, { name: 'Posto da Quitandinha', lat: -22.5297, lon: -43.2131 }, { name: 'Trabalho', lat: -22.4025, lon: -43.1339 }] },
+    { id: 'cm2', userId: 'rafael', motoId: titan, name: 'Academia', kmPerDay: 9, days: [], remindAt: '20:00', active: true, startsOn: ymd(30), roundTrip: true, departAt: null, minutes: 11,
+      stops: [{ name: 'Casa', lat: -22.5112, lon: -43.1779 }, { name: 'Academia', lat: -22.5051, lon: -43.2033 }] }
   ];
   const commuteLogs: CommuteLog[] = [];
   for (let back = 2; back <= 30; back++) {
@@ -533,6 +538,21 @@ const careSeed = (now: Date): Pick<DemoDb, 'entries' | 'docs' | 'commutes' | 'co
     commuteLogs.push({ id: `cl${back}`, commuteId: 'cm1', userId: 'rafael', date: ymd(back), done, km: done ? 46 : 0 });
   }
   return { entries, docs, commutes, commuteLogs };
+};
+
+/** Duas contas do último rolê: uma que o Rafael deve, outra que ele pagou. */
+const billSeed = (now: Date): Bill[] => {
+  const at = (h: string) => atDay(now, -8, h).toISOString();
+  const people = ['marcos', 'rafael', 'juliana', 'tiago', 'carla', 'luiz', 'renata', 'gustavo', 'diego', 'rodrigo', 'aline', 'jorge'];
+  const make = (id: string, title: string, payerId: string, each: number, ids: string[], createdAt: string, pixKey: string, state: Record<string, BillShare['status']>): Bill => {
+    const shares = ids.map((userId): BillShare => ({ userId, people: 1, amountCents: each, status: userId === payerId ? 'confirmado' : state[userId] ?? 'aberto' }));
+    return { id, rideId: 'serra-orgaos', title, payerId, pixKey, totalCents: each * ids.length, createdAt, remindedAt: null, shares };
+  };
+  const ok = 'confirmado' as const;
+  return [
+    make('conta-almoco', 'Almoço em Itaipava', 'marcos', 7000, people, at('13:40'), 'marcos@email.com', { juliana: ok, tiago: ok, carla: ok, luiz: ok, renata: 'informado', gustavo: ok, diego: ok }),
+    make('conta-cafe', 'Café em Teresópolis', 'rafael', 1850, people.slice(0, 6), at('8:35'), 'rafael@email.com', { marcos: ok, juliana: 'informado', carla: ok })
+  ];
 };
 
 /** Algumas fichas preenchidas, para a diretoria ter o que ver. */
